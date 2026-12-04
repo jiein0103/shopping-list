@@ -86,13 +86,12 @@ const state = {
 // ==========================================================================
 // DOM 要素の取得
 // ==========================================================================
-const appTitleEl = document.getElementById('app-title');
-const requestsNavBtn = document.getElementById('requests-nav-btn');
-const requestsNavClockIcon = document.getElementById('requests-nav-icon-clock');
-const requestsNavBackIcon = document.getElementById('requests-nav-icon-back');
-const requestsNavLabelEl = document.getElementById('requests-nav-label');
+const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+const listTopBarEl = document.getElementById('list-top-bar');
+const requestsTopBarEl = document.getElementById('requests-top-bar');
+const requestsOpenBtn = document.getElementById('requests-open-btn');
+const requestsBackBtn = document.getElementById('requests-back-btn');
 const requestsCountEl = document.getElementById('requests-count');
-const tabsBarEl = document.getElementById('tabs-bar');
 const tabButtons = Array.from(document.querySelectorAll('.tab'));
 const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
@@ -1149,9 +1148,8 @@ function render() {
   }
 
   const requestCount = renderRequestsView(allItems);
-  const showBadge =
-    !isSimpleModeActive() && state.view === 'list' && requestCount > 0;
-  requestsCountEl.textContent = String(requestCount);
+  const showBadge = !isSimpleModeActive() && requestCount > 0;
+  requestsCountEl.textContent = requestCount > 99 ? '99+' : String(requestCount);
   requestsCountEl.hidden = !showBadge;
 
   // シートを開いている間に他端末で変更があった場合も重複判定を最新化
@@ -1203,7 +1201,7 @@ function applyHintsUI() {
         'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
     } else {
       allPaneGuideEl.textContent =
-        'すべてのジャンルのリストです。右下の「＋」から追加した項目はまず左上の「要求」に入ります。';
+        'すべてのジャンルのリストです。右下の「＋」から追加した項目はまず右上の通知（要求）に入ります。';
     }
   }
 
@@ -1233,16 +1231,15 @@ function applyViewUI() {
   }
 
   const isRequests = !simpleActive && state.view === 'requests';
-  requestsNavBtn.hidden = simpleActive;
-  requestsNavClockIcon.hidden = isRequests;
-  requestsNavBackIcon.hidden = !isRequests;
-  requestsNavLabelEl.textContent = isRequests ? '戻る' : '要求';
-  requestsNavBtn.setAttribute('aria-label', isRequests ? 'リストへ戻る' : '要求一覧を開く');
-  appTitleEl.textContent = isRequests ? '要求' : '買い物リスト';
-
-  tabsBarEl.hidden = isRequests;
+  requestsOpenBtn.hidden = simpleActive;
+  listTopBarEl.hidden = isRequests;
   listAreaEl.hidden = isRequests;
+  requestsTopBarEl.hidden = !isRequests;
   requestsViewEl.hidden = !isRequests;
+
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', isRequests ? '#F1F3F4' : '#202124');
+  }
 }
 
 function applySimpleModeUI() {
@@ -1252,9 +1249,15 @@ function applySimpleModeUI() {
   applyHintsUI();
 }
 
-requestsNavBtn.addEventListener('click', () => {
+requestsOpenBtn.addEventListener('click', () => {
   if (isSimpleModeActive()) return;
-  state.view = state.view === 'requests' ? 'list' : 'requests';
+  state.view = 'requests';
+  applyViewUI();
+  render();
+});
+
+requestsBackBtn.addEventListener('click', () => {
+  state.view = 'list';
   applyViewUI();
   render();
 });

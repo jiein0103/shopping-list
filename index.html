@@ -15,30 +15,26 @@
 </head>
 <body class="is-hints-off">
   <div class="app-shell">
-    <!-- 上部固定ヘッダー・タブ -->
-    <header class="top-bar">
+    <!-- リスト画面用 上部固定ヘッダー・タブ -->
+    <header id="list-top-bar" class="top-bar">
       <div class="app-header-bar">
         <div class="app-header">
-          <button type="button" id="requests-nav-btn" class="header-left-btn" aria-label="要求一覧を開く">
-            <svg id="requests-nav-icon-clock" class="header-btn-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
-              <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <svg id="requests-nav-icon-back" class="header-btn-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" hidden>
-              <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span id="requests-nav-label">要求</span>
-            <span id="requests-count" class="header-badge" hidden></span>
-          </button>
-
           <h1 id="app-title" class="app-title">買い物リスト</h1>
-
-          <button type="button" id="settings-btn" class="header-settings-btn" aria-label="設定">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </button>
+          <div class="header-right-actions">
+            <button type="button" id="requests-open-btn" class="header-icon-btn" aria-label="要求一覧を開く">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span id="requests-count" class="notif-badge" hidden></span>
+            </button>
+            <button type="button" id="settings-btn" class="header-icon-btn" aria-label="設定">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -48,8 +44,28 @@
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">その他</button>
         <span id="tab-indicator" class="tab-indicator" aria-hidden="true"></span>
       </nav>
-      <div id="status-banner" class="status-banner" hidden></div>
     </header>
+
+    <!-- 要求（通知）専用ヘッダー（リスト画面のヘッダー・設定とは完全に分離） -->
+    <header id="requests-top-bar" class="requests-header-bar" hidden>
+      <div class="requests-header">
+        <button type="button" id="requests-back-btn" class="requests-back-btn" aria-label="買い物リストへ戻る">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>戻る</span>
+        </button>
+        <h2 class="requests-header-title">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>要求一覧</span>
+        </h2>
+      </div>
+    </header>
+
+    <div id="status-banner" class="status-banner" hidden></div>
 
     <!-- リスト領域（3ペイン横スライド対応） -->
     <main id="list-area" class="list-viewport">
@@ -125,8 +141,8 @@
       </div>
     </main>
 
-    <!-- 要求ビュー（ヘッダー左上の「要求」ボタンから切り替え） -->
-    <section id="requests-view" class="requests-view" aria-label="要求一覧" hidden>
+    <!-- 要求（通知）本体 -->
+    <section id="requests-view" class="requests-scroll" aria-label="要求一覧" hidden>
       <p id="requests-pane-guide" class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
       <ul id="requests-list" class="item-list" aria-label="要求リスト"></ul>
       <p id="requests-empty" class="empty-message" hidden>要求はありません</p>
@@ -276,7 +292,7 @@
       </div>
       <div class="field">
         <span class="field-label">使用するユーザー</span>
-        <p class="dialog-note">ここで選んだ名前で追加されます。「指定なし」以外はまず左上の「要求」に入ります。</p>
+        <p class="dialog-note">ここで選んだ名前で追加されます。「指定なし」以外はまず右上の通知（要求）に入ります。</p>
         <div id="settings-user-group" class="chip-group" role="radiogroup" aria-label="使用するユーザー">
           <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
           <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
