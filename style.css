@@ -291,11 +291,11 @@ button {
   border-radius: var(--radius-sm);
 }
 
-/* メモ（開閉マーク付き：初期は1行省略・タップで全文展開） */
+/* メモ（メモ＞マーク付き：初期は1行省略・タップで全文展開） */
 .item-memo {
   display: flex;
   align-items: flex-start;
-  gap: 3px;
+  gap: 5px;
   width: 100%;
   margin-top: 3px;
   padding: 2px 0;
@@ -305,9 +305,18 @@ button {
   color: var(--sub);
 }
 
+.item-memo-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sub);
+}
+
 .item-memo-icon {
   flex-shrink: 0;
-  margin-top: 2px;
 }
 
 .item-memo.is-expanded .item-memo-icon {
@@ -328,6 +337,14 @@ button {
 
 .item-memo:active {
   color: var(--text);
+}
+
+.item-reject-reason {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--sub);
+  overflow-wrap: anywhere;
 }
 
 /* 右側: 重要度(上段) + 追加した人(下段) */
@@ -669,16 +686,17 @@ button {
   opacity: 0.85;
 }
 
-/* 削除確認ダイアログ */
+/* 削除・却下確認ダイアログ（理由入力時もキーボードに隠れないよう上寄せ配置） */
 .dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 50;
   background-color: rgba(32, 33, 36, 0.35);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 20px;
+  padding: calc(72px + env(safe-area-inset-top)) 20px 20px;
+  overflow-y: auto;
 }
 
 .dialog {
@@ -691,11 +709,15 @@ button {
 }
 
 .dialog-message {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   font-size: 15px;
   line-height: 1.5;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.dialog-reason-field {
+  margin-bottom: 12px;
 }
 
 .dialog-actions {
@@ -747,7 +769,7 @@ button {
   opacity: 0.85;
 }
 
-/* 誤削除防止スナックバー（上部表示） */
+/* 誤削除防止スナックバー（上部表示・スワイプで消去可能） */
 .snackbar {
   position: fixed;
   left: 14px;
@@ -765,6 +787,13 @@ button {
   justify-content: space-between;
   gap: 12px;
   font-size: 13px;
+  touch-action: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+
+.snackbar.is-animating {
+  transition: transform 0.18s ease-out, opacity 0.18s ease-out;
 }
 
 .snackbar-text {

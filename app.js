@@ -67,6 +67,7 @@ const state = {
   expandedMemoIds: new Set(),
   lastDeleted: null, // { [id]: itemData }
   snackbarTimer: null,
+  snackbarDismissTimer: null,
   feedbackTimer: null,
   pendingConfirmAction: null,
   pendingRejectAction: null,
@@ -127,6 +128,8 @@ const chipGroups = {
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
+const confirmReasonFieldEl = document.getElementById('confirm-reason-field');
+const confirmReasonInputEl = document.getElementById('confirm-reason-input');
 const confirmActionsEl = document.getElementById('confirm-actions');
 const confirmRejectBtn = document.getElementById('confirm-reject-btn');
 const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
@@ -702,6 +705,7 @@ function normalizeItem(id, raw) {
     raw.priority === 'urgent' || raw.priority === 'cheap' ? raw.priority : 'anytime';
   const addedBy = typeof raw.addedBy === 'string' ? raw.addedBy.trim() : '';
   const memo = typeof raw.memo === 'string' ? raw.memo.trim() : '';
+  const rejectReason = typeof raw.rejectReason === 'string' ? raw.rejectReason.trim() : '';
 
   return {
     id,
@@ -712,6 +716,7 @@ function normalizeItem(id, raw) {
     addedBy,
     checked: Boolean(raw.checked),
     rejected: Boolean(raw.rejected),
+    rejectReason,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0
   };
 }
@@ -725,6 +730,7 @@ function toPlainItemData(item) {
     addedBy: item.addedBy,
     checked: item.checked,
     rejected: Boolean(item.rejected),
+    rejectReason: item.rejectReason || '',
     createdAt: item.createdAt
   };
 }
@@ -799,7 +805,11 @@ function createItemRowElement(item, showCategory) {
     memoBtn.className = isExpanded ? 'item-memo is-expanded' : 'item-memo';
     memoBtn.dataset.action = 'toggle-memo';
     memoBtn.setAttribute('aria-expanded', String(isExpanded));
-    memoBtn.innerHTML = SVG_MEMO_CHEVRON;
+
+    const memoBadge = document.createElement('span');
+    memoBadge.className = 'item-memo-badge';
+    memoBadge.innerHTML = `メモ${SVG_MEMO_CHEVRON}`;
+    memoBtn.appendChild(memoBadge);
 
     const memoText = document.createElement('span');
     memoText.className = 'item-memo-text';
@@ -807,6 +817,13 @@ function createItemRowElement(item, showCategory) {
     memoBtn.appendChild(memoText);
 
     mainDiv.appendChild(memoBtn);
+  }
+
+  if (item.rejected && item.rejectReason) {
+    const reasonEl = document.createElement('span');
+    reasonEl.className = 'item-reject-reason';
+    reasonEl.textContent = `理由：${item.rejectReason}`;
+    mainDiv.appendChild(reasonEl);
   }
 
   li.appendChild(mainDiv);
@@ -1311,6 +1328,7 @@ async function submitSheet({ keepOpen = false } = {}) {
         addedBy,
         checked: false,
         rejected: false,
+        rejectReason: '',
         createdAt: Date.now()
       });
     }
@@ -1348,6 +1366,8 @@ function openConfirmDialog(message, onConfirm, onReject = null) {
 
   const hasReject = typeof onReject === 'function';
   confirmRejectBtn.hidden = !hasReject;
+  confirmReasonFieldEl.hidden = !hasReject;
+  confirmReasonInputEl.value = '';
   confirmActionsEl.classList.toggle('is-three-way', hasReject);
 
   confirmBackdropEl.hidden = false;
@@ -1356,6 +1376,7 @@ function openConfirmDialog(message, onConfirm, onReject = null) {
 
 function closeConfirmDialog() {
   confirmBackdropEl.hidden = true;
+  confirmReasonInputEl.value = '';
   state.pendingConfirmAction = null;
   state.pendingRejectAction = null;
 }
@@ -1370,9 +1391,10 @@ confirmBackdropEl.addEventListener('click', (e) => {
 
 confirmRejectBtn.addEventListener('click', async () => {
   const action = state.pendingRejectAction;
+  const reason = confirmReasonInputEl.value.trim();
   closeConfirmDialog();
   if (action) {
-    await action();
+    await action(reason);
   }
 });
 
@@ -1411,7 +1433,7 @@ async function handleListClick(e) {
   if (action === 'toggle') {
     try {
       if (raw.rejected) {
-        await store.update(id, { rejected: false, checked: false });
+        await store.update(id, { rejected: false, checked: false, rejectReason: '' });
       } else {
         await store.update(id, { checked: !raw.checked, rejected: false });
       }
@@ -1456,9 +1478,13 @@ async function handleListClick(e) {
     if (backup.rejected) {
       openConfirmDialog(`「${backup.name}」を完全に削除しますか？`, onDelete);
     } else {
-      const onReject = async () => {
+      const onReject = async (reason) => {
         try {
-          await store.update(id, { rejected: true, checked: false });
+          await store.update(id, {
+            rejected: true,
+            checked: false,
+            rejectReason: reason || ''
+          });
           showUndoSnackbar(`「${backup.name}」を却下済みに移動しました`, { [id]: backup });
         } catch {
           state.dbError = '更新に失敗しました。通信状況を確認してください。';
@@ -1541,21 +1567,37 @@ for (const tabName of TABS) {
 }
 
 // ==========================================================================
-// 誤削除防止（元に戻す / Undo スナックバー）
+// 誤削除防止（元に戻す / Undo スナックバー：スライドで消去可能）
 // ==========================================================================
+function resetSnackbarTransform() {
+  snackbarEl.classList.remove('is-animating');
+  snackbarEl.style.transform = '';
+  snackbarEl.style.opacity = '';
+}
+
 function hideSnackbar() {
   if (state.snackbarTimer) {
     clearTimeout(state.snackbarTimer);
     state.snackbarTimer = null;
   }
+  if (state.snackbarDismissTimer) {
+    clearTimeout(state.snackbarDismissTimer);
+    state.snackbarDismissTimer = null;
+  }
   state.lastDeleted = null;
   snackbarEl.hidden = true;
+  resetSnackbarTransform();
 }
 
 function showUndoSnackbar(message, deletedEntries) {
   if (state.snackbarTimer) {
     clearTimeout(state.snackbarTimer);
   }
+  if (state.snackbarDismissTimer) {
+    clearTimeout(state.snackbarDismissTimer);
+    state.snackbarDismissTimer = null;
+  }
+  resetSnackbarTransform();
   state.lastDeleted = deletedEntries;
   snackbarTextEl.textContent = message;
   snackbarEl.hidden = false;
@@ -1577,6 +1619,108 @@ snackbarUndoBtn.addEventListener('click', async () => {
     updateStatusBanner();
   }
 });
+
+// スナックバーを左右・上方向へスライドしてどける操作
+let sbStartX = 0;
+let sbStartY = 0;
+let sbStartTime = 0;
+let sbDx = 0;
+let sbDy = 0;
+let sbDragging = false;
+let sbAxis = null; // 'x' | 'y'
+
+snackbarEl.addEventListener(
+  'touchstart',
+  (e) => {
+    if (snackbarEl.hidden || e.touches.length !== 1) return;
+    sbStartX = e.touches[0].clientX;
+    sbStartY = e.touches[0].clientY;
+    sbStartTime = Date.now();
+    sbDx = 0;
+    sbDy = 0;
+    sbDragging = false;
+    sbAxis = null;
+    snackbarEl.classList.remove('is-animating');
+  },
+  { passive: true }
+);
+
+snackbarEl.addEventListener(
+  'touchmove',
+  (e) => {
+    if (sbStartTime === 0 || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - sbStartX;
+    const dy = e.touches[0].clientY - sbStartY;
+
+    if (!sbDragging) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      sbAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (sbAxis === 'y' && dy > 0) return; // 下方向は無視
+      sbDragging = true;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+    sbDx = dx;
+    sbDy = dy;
+
+    if (sbAxis === 'x') {
+      const progress = Math.min(1, Math.abs(dx) / 180);
+      snackbarEl.style.transform = `translate3d(${dx}px, 0, 0)`;
+      snackbarEl.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
+    } else {
+      const clampedDy = Math.min(0, dy);
+      const progress = Math.min(1, Math.abs(clampedDy) / 80);
+      snackbarEl.style.transform = `translate3d(0, ${clampedDy}px, 0)`;
+      snackbarEl.style.opacity = String(Math.max(0.15, 1 - progress * 0.85));
+    }
+  },
+  { passive: false }
+);
+
+function finishSnackbarSwipe() {
+  if (sbStartTime === 0) return;
+  const wasDragging = sbDragging;
+  const axis = sbAxis;
+  const dx = sbDx;
+  const dy = sbDy;
+  const elapsed = Date.now() - sbStartTime;
+
+  sbStartTime = 0;
+  sbDragging = false;
+  sbAxis = null;
+
+  if (!wasDragging) return;
+
+  const dismissHorizontal =
+    axis === 'x' && (Math.abs(dx) > 65 || (Math.abs(dx) > 32 && elapsed < 220));
+  const dismissUp = axis === 'y' && dy < -28;
+
+  snackbarEl.classList.add('is-animating');
+
+  if (dismissHorizontal || dismissUp) {
+    if (state.snackbarTimer) {
+      clearTimeout(state.snackbarTimer);
+      state.snackbarTimer = null;
+    }
+    if (dismissHorizontal) {
+      snackbarEl.style.transform = `translate3d(${dx > 0 ? '120%' : '-120%'}, 0, 0)`;
+    } else {
+      snackbarEl.style.transform = 'translate3d(0, -140%, 0)';
+    }
+    snackbarEl.style.opacity = '0';
+    state.snackbarDismissTimer = setTimeout(() => {
+      state.snackbarDismissTimer = null;
+      hideSnackbar();
+    }, 180);
+  } else {
+    snackbarEl.style.transform = 'translate3d(0, 0, 0)';
+    snackbarEl.style.opacity = '1';
+  }
+}
+
+snackbarEl.addEventListener('touchend', finishSnackbarSwipe, { passive: true });
+snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true });
 
 // ==========================================================================
 // 起動・Service Worker 登録

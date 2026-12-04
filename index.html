@@ -251,6 +251,21 @@
   <div id="confirm-backdrop" class="dialog-backdrop" hidden>
     <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message">
       <p id="confirm-message" class="dialog-message"></p>
+      <div id="confirm-reason-field" class="dialog-reason-field" hidden>
+        <input
+          type="search"
+          id="confirm-reason-input"
+          class="text-input text-input-compact"
+          placeholder="却下理由（任意：家にあった等）"
+          maxlength="80"
+          inputmode="text"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="done"
+        >
+      </div>
       <div id="confirm-actions" class="dialog-actions">
         <button type="button" id="confirm-reject-btn" class="dialog-btn is-secondary" hidden>却下する</button>
         <button type="button" id="confirm-ok-btn" class="dialog-btn is-primary">削除する</button>
