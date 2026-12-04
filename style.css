@@ -50,6 +50,10 @@ button {
   display: none !important;
 }
 
+body.is-hints-off .hint-only {
+  display: none !important;
+}
+
 /* アプリ全体シェル */
 .app-shell {
   display: flex;
@@ -199,6 +203,16 @@ button {
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+.pane-guide {
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sub);
+  background-color: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
 }
 
 .empty-message {
@@ -537,6 +551,24 @@ button {
   user-select: none;
 }
 
+/* 右下「＋」ボタンの説明ガイド */
+.fab-hint {
+  position: fixed;
+  right: 80px;
+  bottom: calc(33px + env(safe-area-inset-bottom));
+  z-index: 20;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--sub);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
 /* 右下「＋」ボタン */
 .fab {
   position: fixed;
@@ -560,6 +592,10 @@ button {
 @media (min-width: 680px) {
   .simple-mode-badge {
     left: calc(50% - 320px + 16px);
+  }
+
+  .fab-hint {
+    right: calc(50% - 320px + 80px);
   }
 
   .fab {

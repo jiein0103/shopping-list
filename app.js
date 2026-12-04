@@ -48,7 +48,8 @@ const STORAGE_KEYS = {
   localItems: 'shopping_list_local_items_v1',
   history: 'shopping_list_name_history_v1',
   userName: 'shopping_list_user_name_v1',
-  simpleMode: 'shopping_list_simple_mode_v1'
+  simpleMode: 'shopping_list_simple_mode_v1',
+  showHints: 'shopping_list_show_hints_v1'
 };
 
 const MAX_HISTORY_ITEMS = 60;
@@ -74,7 +75,8 @@ const state = {
   firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
   hasEverConnected: false,
   dbError: null,
-  simpleMode: false
+  simpleMode: false,
+  showHints: true
 };
 
 // ==========================================================================
@@ -86,6 +88,7 @@ const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
 const listAreaEl = document.getElementById('list-area');
 const tabTrackEl = document.getElementById('tab-track');
+const allPaneGuideEl = document.getElementById('all-pane-guide');
 const simpleModeBadgeEl = document.getElementById('simple-mode-badge');
 
 const paneEls = {};
@@ -133,6 +136,7 @@ const settingsBackdropEl = document.getElementById('settings-backdrop');
 const settingsCloseBtn = document.getElementById('settings-close-btn');
 const settingsUserGroupEl = document.getElementById('settings-user-group');
 const settingsSimpleGroupEl = document.getElementById('settings-simple-group');
+const settingsHintsGroupEl = document.getElementById('settings-hints-group');
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
@@ -381,6 +385,22 @@ function loadSimpleMode() {
 function saveSimpleMode(enabled) {
   try {
     localStorage.setItem(STORAGE_KEYS.simpleMode, enabled ? 'on' : 'off');
+  } catch {
+    // 無視
+  }
+}
+
+function loadShowHints() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.showHints) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+function saveShowHints(enabled) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.showHints, enabled ? 'on' : 'off');
   } catch {
     // 無視
   }
@@ -1080,6 +1100,19 @@ function setActiveTab(tabName, animate = true) {
   applyTabPosition(nextIndex, animate);
 }
 
+function applyHintsUI() {
+  document.body.classList.toggle('is-hints-off', !state.showHints);
+  itemNameInputEl.placeholder = state.showHints ? '例：牛乳' : '';
+  itemMemoInputEl.placeholder = state.showHints ? '例：低脂肪じゃない方、2本など' : '';
+  confirmReasonInputEl.placeholder = state.showHints ? '却下理由（任意）' : '';
+
+  if (allPaneGuideEl) {
+    allPaneGuideEl.textContent = state.simpleMode
+      ? '右下の「＋」からリストを追加できます（シンプルモード：自分専用のリストを表示中）。'
+      : '右下の「＋」からリストを追加できます。設定でシンプルモードにすると、自分専用のリストとしても使えます。';
+  }
+}
+
 function applySimpleModeUI() {
   simpleModeBadgeEl.hidden = !state.simpleMode;
   if (requestsTabBtn) {
@@ -1095,6 +1128,8 @@ function applySimpleModeUI() {
   } else {
     applyTabPosition(visibleTabs.indexOf(state.activeTab), false);
   }
+
+  applyHintsUI();
 }
 
 for (const btn of tabButtons) {
@@ -1525,9 +1560,17 @@ function renderSettingsSimpleSelection(enabled) {
   }
 }
 
+function renderSettingsHintsSelection(enabled) {
+  const target = enabled ? 'on' : 'off';
+  for (const chip of settingsHintsGroupEl.querySelectorAll('.chip')) {
+    chip.setAttribute('aria-checked', String(chip.dataset.value === target));
+  }
+}
+
 function openSettingsDialog() {
   renderSettingsUserSelection(getSavedUserName());
   renderSettingsSimpleSelection(state.simpleMode);
+  renderSettingsHintsSelection(state.showHints);
   settingsBackdropEl.hidden = false;
 }
 
@@ -1561,6 +1604,16 @@ settingsSimpleGroupEl.addEventListener('click', (e) => {
   renderSettingsSimpleSelection(enabled);
   applySimpleModeUI();
   render();
+});
+
+settingsHintsGroupEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  const enabled = chip.dataset.value === 'on';
+  state.showHints = enabled;
+  saveShowHints(enabled);
+  renderSettingsHintsSelection(enabled);
+  applyHintsUI();
 });
 
 // ==========================================================================
@@ -1973,6 +2026,7 @@ snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true 
 // 起動・Service Worker 登録
 // ==========================================================================
 state.simpleMode = loadSimpleMode();
+state.showHints = loadShowHints();
 applySimpleModeUI();
 updateStatusBanner();
 

@@ -42,6 +42,7 @@
     <main id="list-area" class="list-viewport">
       <div id="tab-track" class="tab-track">
         <section class="tab-pane" data-pane="all" aria-label="すべて">
+          <p id="all-pane-guide" class="pane-guide hint-only">右下の「＋」からリストを追加できます。設定でシンプルモードにすると、自分専用のリストとしても使えます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -64,6 +65,7 @@
         </section>
 
         <section class="tab-pane" data-pane="food" aria-label="食品">
+          <p class="pane-guide hint-only">右下の「＋」からリストを追加できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -86,6 +88,7 @@
         </section>
 
         <section class="tab-pane" data-pane="daily" aria-label="その他">
+          <p class="pane-guide hint-only">右下の「＋」からリストを追加できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -108,6 +111,7 @@
         </section>
 
         <section class="tab-pane" data-pane="requests" aria-label="要求">
+          <p class="pane-guide hint-only">ここにあるものは保留されているものです。「承諾」したものがリストに追加されます。</p>
           <ul class="item-list active-list" aria-label="要求リスト"></ul>
           <p class="empty-message" hidden>要求はありません</p>
 
@@ -135,7 +139,8 @@
   <!-- 左下シンプルモード表示 -->
   <div id="simple-mode-badge" class="simple-mode-badge" hidden>シンプルモードON</div>
 
-  <!-- 右下「＋」ボタン -->
+  <!-- 右下「＋」ボタンと説明ガイド -->
+  <span class="fab-hint hint-only" aria-hidden="true">ここからリストを追加 →</span>
   <button type="button" id="add-btn" class="fab" aria-label="項目を追加">
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
       <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -268,10 +273,19 @@
 
       <div class="field settings-section">
         <span class="field-label">シンプルモード</span>
-        <p class="dialog-note">人物「指定なし」のみを表示し、メモ・却下・要求を非表示にします。</p>
+        <p class="dialog-note">自分専用のリストとして使えます。人物「指定なし」のみを表示し、メモ・却下・要求を非表示にします。</p>
         <div id="settings-simple-group" class="chip-group" role="radiogroup" aria-label="シンプルモード">
           <button type="button" class="chip" data-value="off" aria-checked="true" role="radio">オフ</button>
           <button type="button" class="chip" data-value="on" aria-checked="false" role="radio">オン</button>
+        </div>
+      </div>
+
+      <div class="field settings-section">
+        <span class="field-label">説明の有無</span>
+        <p class="dialog-note">入力欄の例や、各画面の操作説明を表示します。</p>
+        <div id="settings-hints-group" class="chip-group" role="radiogroup" aria-label="説明の有無">
+          <button type="button" class="chip" data-value="on" aria-checked="true" role="radio">オン</button>
+          <button type="button" class="chip" data-value="off" aria-checked="false" role="radio">オフ</button>
         </div>
       </div>
     </div>
