@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shopping-list-v2';
+const CACHE_NAME = 'shopping-list-v3';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -19,8 +19,10 @@ const EXTERNAL_SDK_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(APP_SHELL_ASSETS);
-      // 外部SDKはオフライン環境でもインストール失敗させないよう個別にキャッシュ
+      // GitHub Pages の HTTP キャッシュに残った古いファイルを掴まないよう no-cache で取得
+      await Promise.all(
+        APP_SHELL_ASSETS.map((url) => cache.add(new Request(url, { cache: 'no-cache' })))
+      );
       await Promise.allSettled(
         EXTERNAL_SDK_ASSETS.map((url) => cache.add(url))
       );
@@ -61,30 +63,41 @@ self.addEventListener('fetch', (event) => {
 
   if (!isSameOrigin && !isFirebaseCdn) return;
 
-  // Stale-While-Revalidate: キャッシュがあれば即座に返し、裏で最新版を更新する
+  // Firebase SDK（バージョン固定）やアイコンは Cache First で高速化
+  if (isFirebaseCdn || url.pathname.includes('/icons/')) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response && response.ok) {
+          cache.put(request, response.clone());
+        }
+        return response;
+      })
+    );
+    return;
+  }
+
+  // アプリ本体（HTML / CSS / JS / manifest）は Network First（no-cache）＋オフライン時キャッシュ
+  // GitHub に更新を上げたら確実に最新版が反映され、オフライン時はキャッシュから起動する
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
+      try {
+        const networkResponse = await fetch(request, { cache: 'no-cache' });
+        if (networkResponse && networkResponse.ok) {
+          cache.put(request, networkResponse.clone());
+          return networkResponse;
+        }
+      } catch {
+        // オフライン時は下のキャッシュへフォールバック
+      }
+
       const cached = await cache.match(request);
-
-      const networkPromise = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            cache.put(request, response.clone());
-          }
-          return response;
-        })
-        .catch(() => null);
-
       if (cached) {
         return cached;
       }
 
-      const networkResponse = await networkPromise;
-      if (networkResponse) {
-        return networkResponse;
-      }
-
-      // オフライン時のページ遷移フォールバック
       if (request.mode === 'navigate') {
         const fallback = await cache.match('./index.html');
         if (fallback) return fallback;
