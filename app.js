@@ -49,11 +49,13 @@ const STORAGE_KEYS = {
   history: 'shopping_list_name_history_v1',
   userName: 'shopping_list_user_name_v1',
   simpleMode: 'shopping_list_simple_mode_v1',
-  showHints: 'shopping_list_show_hints_v1'
+  showHints: 'shopping_list_show_hints_v1',
+  autoDelete: 'shopping_list_auto_delete_v1'
 };
 
 const MAX_HISTORY_ITEMS = 60;
 const UNDO_DURATION_MS = 4500;
+const AUTO_DELETE_MS = 3 * 24 * 60 * 60 * 1000; // 3日
 
 const state = {
   items: {}, // { [id]: { name, category, priority, addedBy, checked, createdAt } }
@@ -76,7 +78,10 @@ const state = {
   hasEverConnected: false,
   dbError: null,
   simpleMode: false,
-  showHints: true
+  showHints: false,
+  autoDelete: true,
+  hasRunInitialAutoDelete: false,
+  isRunningAutoDelete: false
 };
 
 // ==========================================================================
@@ -137,6 +142,7 @@ const settingsCloseBtn = document.getElementById('settings-close-btn');
 const settingsUserGroupEl = document.getElementById('settings-user-group');
 const settingsSimpleGroupEl = document.getElementById('settings-simple-group');
 const settingsHintsGroupEl = document.getElementById('settings-hints-group');
+const settingsAutoDeleteGroupEl = document.getElementById('settings-auto-delete-group');
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
@@ -217,7 +223,7 @@ function createStore() {
         // オフライン・初回表示の高速化のためキャッシュを即時描画
         const cached = loadJsonStorage(STORAGE_KEYS.cache);
         if (cached) {
-          onData(cached);
+          onData(cached, true);
         }
 
         getFirebaseContext()
@@ -392,15 +398,31 @@ function saveSimpleMode(enabled) {
 
 function loadShowHints() {
   try {
-    return localStorage.getItem(STORAGE_KEYS.showHints) !== 'off';
+    return localStorage.getItem(STORAGE_KEYS.showHints) === 'on';
   } catch {
-    return true;
+    return false;
   }
 }
 
 function saveShowHints(enabled) {
   try {
     localStorage.setItem(STORAGE_KEYS.showHints, enabled ? 'on' : 'off');
+  } catch {
+    // 無視
+  }
+}
+
+function loadAutoDelete() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.autoDelete) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+function saveAutoDelete(enabled) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.autoDelete, enabled ? 'on' : 'off');
   } catch {
     // 無視
   }
@@ -776,6 +798,8 @@ function normalizeItem(id, raw) {
     rejected: Boolean(raw.rejected),
     pending: Boolean(raw.pending),
     rejectReason,
+    checkedAt: typeof raw.checkedAt === 'number' ? raw.checkedAt : null,
+    rejectedAt: typeof raw.rejectedAt === 'number' ? raw.rejectedAt : null,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0
   };
 }
@@ -791,6 +815,8 @@ function toPlainItemData(item) {
     rejected: Boolean(item.rejected),
     pending: Boolean(item.pending),
     rejectReason: item.rejectReason || '',
+    checkedAt: typeof item.checkedAt === 'number' ? item.checkedAt : null,
+    rejectedAt: typeof item.rejectedAt === 'number' ? item.rejectedAt : null,
     createdAt: item.createdAt
   };
 }
@@ -1108,8 +1134,8 @@ function applyHintsUI() {
 
   if (allPaneGuideEl) {
     allPaneGuideEl.textContent = state.simpleMode
-      ? '右下の「＋」からリストを追加できます（シンプルモード：自分専用のリストを表示中）。'
-      : '右下の「＋」からリストを追加できます。設定でシンプルモードにすると、自分専用のリストとしても使えます。';
+      ? '自分専用のリスト（人物「指定なし」のみ）を表示中です。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。'
+      : 'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
   }
 }
 
@@ -1507,6 +1533,8 @@ async function submitSheet({ keepOpen = false } = {}) {
         rejected: false,
         pending: isRequestAdd,
         rejectReason: '',
+        checkedAt: null,
+        rejectedAt: null,
         createdAt: Date.now()
       });
       if (isRequestAdd && !keepOpen) {
@@ -1567,10 +1595,18 @@ function renderSettingsHintsSelection(enabled) {
   }
 }
 
+function renderSettingsAutoDeleteSelection(enabled) {
+  const target = enabled ? 'on' : 'off';
+  for (const chip of settingsAutoDeleteGroupEl.querySelectorAll('.chip')) {
+    chip.setAttribute('aria-checked', String(chip.dataset.value === target));
+  }
+}
+
 function openSettingsDialog() {
   renderSettingsUserSelection(getSavedUserName());
   renderSettingsSimpleSelection(state.simpleMode);
   renderSettingsHintsSelection(state.showHints);
+  renderSettingsAutoDeleteSelection(state.autoDelete);
   settingsBackdropEl.hidden = false;
 }
 
@@ -1614,6 +1650,18 @@ settingsHintsGroupEl.addEventListener('click', (e) => {
   saveShowHints(enabled);
   renderSettingsHintsSelection(enabled);
   applyHintsUI();
+});
+
+settingsAutoDeleteGroupEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  const enabled = chip.dataset.value === 'on';
+  state.autoDelete = enabled;
+  saveAutoDelete(enabled);
+  renderSettingsAutoDeleteSelection(enabled);
+  if (enabled) {
+    runAutoDeleteIfNeeded();
+  }
 });
 
 // ==========================================================================
@@ -1701,7 +1749,7 @@ async function handleListClick(e) {
   if (action === 'approve') {
     const backup = toPlainItemData(normalizeItem(id, raw));
     try {
-      await store.update(id, { pending: false, rejected: false });
+      await store.update(id, { pending: false, rejected: false, rejectedAt: null });
       showUndoSnackbar(`「${backup.name}」をリストに追加しました`, { [id]: backup });
     } catch {
       state.dbError = '更新に失敗しました。通信状況を確認してください。';
@@ -1718,7 +1766,9 @@ async function handleListClick(e) {
           rejected: true,
           checked: false,
           pending: false,
-          rejectReason: reason || ''
+          rejectReason: reason || '',
+          checkedAt: null,
+          rejectedAt: Date.now()
         });
         showUndoSnackbar(`「${backup.name}」を却下済みに移動しました`, { [id]: backup });
       } catch {
@@ -1737,10 +1787,17 @@ async function handleListClick(e) {
           rejected: false,
           checked: false,
           pending: hasPerson,
-          rejectReason: ''
+          rejectReason: '',
+          checkedAt: null,
+          rejectedAt: null
         });
       } else {
-        await store.update(id, { checked: !raw.checked, rejected: false });
+        const nextChecked = !raw.checked;
+        await store.update(id, {
+          checked: nextChecked,
+          rejected: false,
+          checkedAt: nextChecked ? Date.now() : null
+        });
       }
     } catch {
       state.dbError = '更新に失敗しました。通信状況を確認してください。';
@@ -2023,16 +2080,59 @@ snackbarEl.addEventListener('touchend', finishSnackbarSwipe, { passive: true });
 snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true });
 
 // ==========================================================================
+// 3日経過した購入済み・却下済みの自動削除
+// ==========================================================================
+async function runAutoDeleteIfNeeded() {
+  if (!state.autoDelete || state.isRunningAutoDelete) return;
+
+  const now = Date.now();
+  const expiredIds = [];
+
+  for (const item of getAllNormalizedItems()) {
+    if (!item.checked && !item.rejected) continue;
+    const archivedAt = item.rejected
+      ? (item.rejectedAt || item.createdAt)
+      : (item.checkedAt || item.createdAt);
+    if (archivedAt > 0 && now - archivedAt >= AUTO_DELETE_MS) {
+      expiredIds.push(item.id);
+    }
+  }
+
+  if (expiredIds.length === 0) return;
+
+  state.isRunningAutoDelete = true;
+  try {
+    await store.removeMany(expiredIds);
+  } catch {
+    // オフライン時などは次回起動・復帰時に再試行
+  } finally {
+    state.isRunningAutoDelete = false;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    runAutoDeleteIfNeeded();
+  }
+});
+
+// ==========================================================================
 // 起動・Service Worker 登録
 // ==========================================================================
 state.simpleMode = loadSimpleMode();
 state.showHints = loadShowHints();
+state.autoDelete = loadAutoDelete();
 applySimpleModeUI();
 updateStatusBanner();
 
-store.subscribe((data) => {
+store.subscribe((data, isFromCache = false) => {
   state.items = data || {};
   render();
+
+  if (!isFromCache && !state.hasRunInitialAutoDelete) {
+    state.hasRunInitialAutoDelete = true;
+    runAutoDeleteIfNeeded();
+  }
 
   // 既存データ内の品名も入力候補に反映
   const existingNames = Object.values(state.items)

@@ -265,11 +265,12 @@ body.is-hints-off .hint-only {
   color: var(--sub);
 }
 
-/* 要求タブ用: 承諾・却下ボタン（縦2段でコンパクトに配置） */
+/* 要求タブ用: 承諾・却下ボタン（画面左に横並び） */
 .request-actions {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   margin-left: 4px;
   margin-right: 2px;
   flex-shrink: 0;
@@ -277,10 +278,10 @@ body.is-hints-off .hint-only {
 
 .approve-btn,
 .reject-btn {
-  min-width: 48px;
-  height: 26px;
+  min-width: 44px;
+  height: 30px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   border-radius: var(--radius-sm);
   display: inline-flex;
@@ -299,14 +300,12 @@ body.is-hints-off .hint-only {
 }
 
 .reject-btn {
-  color: var(--sub);
-  background-color: var(--bg);
-  border: 1px solid var(--border);
-  font-weight: 500;
+  color: var(--bg);
+  background-color: var(--accent);
 }
 
 .reject-btn:active {
-  background-color: var(--surface-subtle);
+  opacity: 0.85;
 }
 
 /* 中央左: 品名 + 鉛筆アイコン + (すべてタブ時のジャンル) */

@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="stylesheet" href="./style.css">
 </head>
-<body>
+<body class="is-hints-off">
   <div class="app-shell">
     <!-- 上部固定ヘッダー・タブ -->
     <header class="top-bar">
@@ -42,7 +42,7 @@
     <main id="list-area" class="list-viewport">
       <div id="tab-track" class="tab-track">
         <section class="tab-pane" data-pane="all" aria-label="すべて">
-          <p id="all-pane-guide" class="pane-guide hint-only">右下の「＋」からリストを追加できます。設定でシンプルモードにすると、自分専用のリストとしても使えます。</p>
+          <p id="all-pane-guide" class="pane-guide hint-only">すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -65,7 +65,7 @@
         </section>
 
         <section class="tab-pane" data-pane="food" aria-label="食品">
-          <p class="pane-guide hint-only">右下の「＋」からリストを追加できます。</p>
+          <p class="pane-guide hint-only">ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -88,7 +88,7 @@
         </section>
 
         <section class="tab-pane" data-pane="daily" aria-label="その他">
-          <p class="pane-guide hint-only">右下の「＋」からリストを追加できます。</p>
+          <p class="pane-guide hint-only">ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -111,7 +111,7 @@
         </section>
 
         <section class="tab-pane" data-pane="requests" aria-label="要求">
-          <p class="pane-guide hint-only">ここにあるものは保留されているものです。「承諾」したものがリストに追加されます。</p>
+          <p class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
           <ul class="item-list active-list" aria-label="要求リスト"></ul>
           <p class="empty-message" hidden>要求はありません</p>
 
@@ -284,8 +284,17 @@
         <span class="field-label">説明の有無</span>
         <p class="dialog-note">入力欄の例や、各画面の操作説明を表示します。</p>
         <div id="settings-hints-group" class="chip-group" role="radiogroup" aria-label="説明の有無">
-          <button type="button" class="chip" data-value="on" aria-checked="true" role="radio">オン</button>
+          <button type="button" class="chip" data-value="off" aria-checked="true" role="radio">オフ</button>
+          <button type="button" class="chip" data-value="on" aria-checked="false" role="radio">オン</button>
+        </div>
+      </div>
+
+      <div class="field settings-section">
+        <span class="field-label">3日で自動削除</span>
+        <p class="dialog-note">購入済み・却下済みになってから3日経った項目を自動で削除します。</p>
+        <div id="settings-auto-delete-group" class="chip-group" role="radiogroup" aria-label="3日で自動削除">
           <button type="button" class="chip" data-value="off" aria-checked="false" role="radio">オフ</button>
+          <button type="button" class="chip" data-value="on" aria-checked="true" role="radio">オン</button>
         </div>
       </div>
     </div>
