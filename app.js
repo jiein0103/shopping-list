@@ -29,7 +29,7 @@ const TAB_LABELS = {
 const MEMBER_TABS = ['list', 'requests'];
 const MEMBER_TAB_LABELS = {
   list: 'リスト',
-  requests: '要求'
+  requests: '要求（未承認）'
 };
 const CATEGORY_LABELS = {
   food: '食品',
@@ -42,8 +42,8 @@ const PRIORITY_ORDER = {
 };
 const PRIORITY_LABELS = {
   urgent: '今すぐ必要',
-  cheap: '安かったら',
-  anytime: 'いつでもいい'
+  cheap: '一週間以内に必要',
+  anytime: '安かったら'
 };
 
 const STORAGE_KEYS = {
@@ -1213,10 +1213,7 @@ function renderMemberViews(allItems) {
         : MEMBER_TAB_LABELS.list;
   }
   if (reqTabBtn) {
-    reqTabBtn.textContent =
-      myRequests.length > 0
-        ? `${MEMBER_TAB_LABELS.requests} (${myRequests.length})`
-        : MEMBER_TAB_LABELS.requests;
+    reqTabBtn.textContent = MEMBER_TAB_LABELS.requests;
   }
 }
 

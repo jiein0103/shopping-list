@@ -46,10 +46,10 @@
         <span id="main-tab-indicator" class="tab-indicator" aria-hidden="true"></span>
       </nav>
 
-      <!-- サブユーザ用 2タブ（リスト / 要求） -->
+      <!-- サブユーザ用 2タブ（リスト / 要求（未承認）） -->
       <nav id="member-tabs-bar" class="tabs" role="tablist" aria-label="表示切り替え" hidden>
         <button type="button" class="tab member-tab is-active" role="tab" aria-selected="true" data-member-tab="list">リスト</button>
-        <button type="button" class="tab member-tab" role="tab" aria-selected="false" data-member-tab="requests">要求</button>
+        <button type="button" class="tab member-tab" role="tab" aria-selected="false" data-member-tab="requests">要求（未承認）</button>
         <span id="member-tab-indicator" class="tab-indicator is-two-tabs" aria-hidden="true"></span>
       </nav>
     </header>
@@ -153,7 +153,7 @@
     <main id="member-list-area" class="list-viewport" hidden>
       <div id="member-tab-track" class="tab-track">
         <section class="tab-pane" data-member-pane="list" aria-label="リスト">
-          <p class="pane-guide hint-only">現在の買い物リスト（すべて）です。買うものを頼みたいときは右の「要求」タブから追加してください。</p>
+          <p class="pane-guide hint-only">現在の買い物リスト（すべて）です。買うものを頼みたいときは右の「要求（未承認）」タブから追加してください。</p>
           <ul id="member-active-list" class="item-list" aria-label="未購入リスト"></ul>
           <p id="member-list-empty" class="empty-message" hidden>リストに項目はありません</p>
 
@@ -290,8 +290,8 @@
           <span class="field-label">重要度</span>
           <div class="chip-group" data-group="priority" role="radiogroup" aria-label="重要度">
             <button type="button" class="chip chip-urgent" data-value="urgent" aria-checked="true" role="radio">今すぐ必要</button>
-            <button type="button" class="chip" data-value="cheap" aria-checked="false" role="radio">安かったら</button>
-            <button type="button" class="chip" data-value="anytime" aria-checked="false" role="radio">いつでもいい</button>
+            <button type="button" class="chip" data-value="cheap" aria-checked="false" role="radio">一週間以内に必要</button>
+            <button type="button" class="chip" data-value="anytime" aria-checked="false" role="radio">安かったら</button>
           </div>
         </div>
 
