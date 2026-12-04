@@ -19,7 +19,20 @@
     <header class="top-bar">
       <div class="app-header-bar">
         <div class="app-header">
-          <h1 class="app-title">買い物リスト</h1>
+          <button type="button" id="requests-nav-btn" class="header-left-btn" aria-label="要求一覧を開く">
+            <svg id="requests-nav-icon-clock" class="header-btn-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <svg id="requests-nav-icon-back" class="header-btn-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" hidden>
+              <path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="requests-nav-label">要求</span>
+            <span id="requests-count" class="header-badge" hidden></span>
+          </button>
+
+          <h1 id="app-title" class="app-title">買い物リスト</h1>
+
           <button type="button" id="settings-btn" class="header-settings-btn" aria-label="設定">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
               <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
@@ -28,24 +41,17 @@
           </button>
         </div>
       </div>
-      <nav class="tabs" role="tablist" aria-label="ジャンル切り替え">
+
+      <nav id="tabs-bar" class="tabs" role="tablist" aria-label="ジャンル切り替え">
         <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">その他</button>
-        <button type="button" class="tab tab-requests" role="tab" aria-selected="false" data-tab="requests">
-          <svg class="tab-req-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>
-            <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span>要求</span>
-          <span id="requests-count" class="tab-badge" hidden></span>
-        </button>
         <span id="tab-indicator" class="tab-indicator" aria-hidden="true"></span>
       </nav>
       <div id="status-banner" class="status-banner" hidden></div>
     </header>
 
-    <!-- リスト領域（横スライド対応） -->
+    <!-- リスト領域（3ペイン横スライド対応） -->
     <main id="list-area" class="list-viewport">
       <div id="tab-track" class="tab-track">
         <section class="tab-pane" data-pane="all" aria-label="すべて">
@@ -116,31 +122,32 @@
             </div>
           </div>
         </section>
-
-        <section class="tab-pane" data-pane="requests" aria-label="要求">
-          <p id="requests-pane-guide" class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
-          <ul class="item-list active-list" aria-label="要求リスト"></ul>
-          <p class="empty-message" hidden>要求はありません</p>
-
-          <div class="rejected-section" hidden>
-            <button type="button" class="rejected-toggle" aria-expanded="false">
-              <span class="completed-toggle-left">
-                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                <span class="rejected-label">却下済み（0件）</span>
-              </span>
-            </button>
-            <div class="rejected-panel" hidden>
-              <ul class="item-list rejected-list" aria-label="却下済みリスト"></ul>
-              <div class="completed-actions">
-                <button type="button" class="text-btn clear-rejected-btn">却下済みをすべて削除</button>
-              </div>
-            </div>
-          </div>
-        </section>
       </div>
     </main>
+
+    <!-- 要求ビュー（ヘッダー左上の「要求」ボタンから切り替え） -->
+    <section id="requests-view" class="requests-view" aria-label="要求一覧" hidden>
+      <p id="requests-pane-guide" class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
+      <ul id="requests-list" class="item-list" aria-label="要求リスト"></ul>
+      <p id="requests-empty" class="empty-message" hidden>要求はありません</p>
+
+      <div id="rejected-section" class="rejected-section" hidden>
+        <button type="button" id="rejected-toggle" class="rejected-toggle" aria-expanded="false">
+          <span class="completed-toggle-left">
+            <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="rejected-label" class="rejected-label">却下済み（0件）</span>
+          </span>
+        </button>
+        <div id="rejected-panel" class="rejected-panel" hidden>
+          <ul id="rejected-list" class="item-list" aria-label="却下済みリスト"></ul>
+          <div class="completed-actions">
+            <button type="button" id="clear-rejected-btn" class="text-btn">却下済みをすべて削除</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- 左下シンプルモード表示 -->
@@ -269,7 +276,7 @@
       </div>
       <div class="field">
         <span class="field-label">使用するユーザー</span>
-        <p class="dialog-note">ここで選んだ名前で追加されます。「指定なし」以外はまず「要求」に入ります。</p>
+        <p class="dialog-note">ここで選んだ名前で追加されます。「指定なし」以外はまず左上の「要求」に入ります。</p>
         <div id="settings-user-group" class="chip-group" role="radiogroup" aria-label="使用するユーザー">
           <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
           <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>

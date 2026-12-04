@@ -20,13 +20,11 @@ const FIREBASE_DB_CDN = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-dat
 // ==========================================================================
 // 定数・状態管理
 // ==========================================================================
-const ALL_TABS = ['all', 'food', 'daily', 'requests'];
-const SIMPLE_TABS = ['all', 'food', 'daily'];
+const TABS = ['all', 'food', 'daily'];
 const TAB_LABELS = {
   all: 'すべて',
   food: '食品',
-  daily: 'その他',
-  requests: '要求'
+  daily: 'その他'
 };
 const CATEGORY_LABELS = {
   food: '食品',
@@ -58,7 +56,8 @@ const UNDO_DURATION_MS = 4500;
 const AUTO_DELETE_MS = 3 * 24 * 60 * 60 * 1000; // 3日
 
 const state = {
-  items: {}, // { [id]: { name, category, priority, addedBy, checked, createdAt } }
+  items: {}, // { [id]: { name, memo, category, priority, addedBy, checked, rejected, pending, rejectReason, checkedAt, rejectedAt, createdAt } }
+  view: 'list', // 'list' | 'requests'
   activeTab: 'all',
   completedOpen: {
     all: false,
@@ -87,9 +86,14 @@ const state = {
 // ==========================================================================
 // DOM 要素の取得
 // ==========================================================================
-const tabButtons = Array.from(document.querySelectorAll('.tab'));
-const requestsTabBtn = tabButtons.find((btn) => btn.dataset.tab === 'requests');
+const appTitleEl = document.getElementById('app-title');
+const requestsNavBtn = document.getElementById('requests-nav-btn');
+const requestsNavClockIcon = document.getElementById('requests-nav-icon-clock');
+const requestsNavBackIcon = document.getElementById('requests-nav-icon-back');
+const requestsNavLabelEl = document.getElementById('requests-nav-label');
 const requestsCountEl = document.getElementById('requests-count');
+const tabsBarEl = document.getElementById('tabs-bar');
+const tabButtons = Array.from(document.querySelectorAll('.tab'));
 const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
 const listAreaEl = document.getElementById('list-area');
@@ -100,8 +104,18 @@ const dailyPaneGuideEl = document.getElementById('daily-pane-guide');
 const requestsPaneGuideEl = document.getElementById('requests-pane-guide');
 const simpleModeBadgeEl = document.getElementById('simple-mode-badge');
 
+const requestsViewEl = document.getElementById('requests-view');
+const requestsListEl = document.getElementById('requests-list');
+const requestsEmptyEl = document.getElementById('requests-empty');
+const rejectedSectionEl = document.getElementById('rejected-section');
+const rejectedToggleEl = document.getElementById('rejected-toggle');
+const rejectedLabelEl = document.getElementById('rejected-label');
+const rejectedPanelEl = document.getElementById('rejected-panel');
+const rejectedListEl = document.getElementById('rejected-list');
+const clearRejectedBtn = document.getElementById('clear-rejected-btn');
+
 const paneEls = {};
-for (const tabName of ALL_TABS) {
+for (const tabName of TABS) {
   const pane = document.querySelector(`.tab-pane[data-pane="${tabName}"]`);
   paneEls[tabName] = {
     pane,
@@ -112,13 +126,7 @@ for (const tabName of ALL_TABS) {
     completedLabel: pane.querySelector('.completed-label'),
     completedPanel: pane.querySelector('.completed-panel'),
     completedList: pane.querySelector('.completed-list'),
-    clearCompletedBtn: pane.querySelector('.clear-completed-btn'),
-    rejectedSection: pane.querySelector('.rejected-section'),
-    rejectedToggle: pane.querySelector('.rejected-toggle'),
-    rejectedLabel: pane.querySelector('.rejected-label'),
-    rejectedPanel: pane.querySelector('.rejected-panel'),
-    rejectedList: pane.querySelector('.rejected-list'),
-    clearRejectedBtn: pane.querySelector('.clear-rejected-btn')
+    clearCompletedBtn: pane.querySelector('.clear-completed-btn')
   };
 }
 
@@ -838,12 +846,21 @@ function isSimpleModeActive() {
   return isUnspecifiedUser() && state.simpleMode;
 }
 
-function getVisibleTabs() {
-  return isSimpleModeActive() ? SIMPLE_TABS : ALL_TABS;
+function canEditOrDeleteItem(item) {
+  if (isUnspecifiedUser()) return true;
+  const currentUser = getSavedUserName();
+  return Boolean(
+    currentUser &&
+    item.pending &&
+    !item.rejected &&
+    !item.checked &&
+    item.addedBy === currentUser
+  );
 }
 
 function createItemRowElement(item, { showCategory, isRequest = false }) {
   const canManage = isUnspecifiedUser();
+  const canEditOrDelete = canEditOrDeleteItem(item);
   const li = document.createElement('li');
   li.className = item.rejected
     ? 'item-row is-rejected'
@@ -855,7 +872,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
   }
   li.dataset.id = item.id;
 
-  // 1. 左端: 「指定なし」ユーザーのみ操作ボタンを表示（他ユーザーは閲覧専用）
+  // 1. 左端: 「指定なし」ユーザーのみ承諾・却下・チェックボタンを表示
   if (canManage) {
     if (isRequest) {
       const actionsDiv = document.createElement('div');
@@ -912,7 +929,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
     li.appendChild(staticWrap);
   }
 
-  // 2. 中央左: 品名 + (指定なしのみ鉛筆ボタン) + タグ + メモ
+  // 2. 中央左: 品名 + (指定なしまたは自分の要求のみ鉛筆ボタン) + タグ + メモ
   const mainDiv = document.createElement('div');
   mainDiv.className = 'item-main';
 
@@ -924,7 +941,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
   nameSpan.textContent = item.name;
   nameRow.appendChild(nameSpan);
 
-  if (canManage) {
+  if (canEditOrDelete) {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'edit-btn';
@@ -991,8 +1008,8 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
 
   li.appendChild(metaDiv);
 
-  // 4. 右端: 削除ボタン（「指定なし」ユーザーのみ）
-  if (canManage) {
+  // 4. 右端: 削除ボタン（「指定なし」または自分の要求のみ）
+  if (canEditOrDelete) {
     const deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
     deleteBtn.className = 'delete-btn';
@@ -1011,55 +1028,54 @@ function getAllNormalizedItems() {
     .map(([id, raw]) => normalizeItem(id, raw));
 }
 
+function renderRequestsView(allItems) {
+  const requestItems = allItems
+    .filter((item) => item.pending && !item.rejected && !item.checked)
+    .sort((a, b) => {
+      const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+      if (pDiff !== 0) return pDiff;
+      return b.createdAt - a.createdAt;
+    });
+
+  const rejectedItems = allItems
+    .filter((item) => item.rejected)
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const frag = document.createDocumentFragment();
+  for (const item of requestItems) {
+    frag.appendChild(createItemRowElement(item, { showCategory: true, isRequest: true }));
+  }
+  requestsListEl.replaceChildren(frag);
+  requestsEmptyEl.hidden = requestItems.length > 0;
+
+  if (rejectedItems.length === 0) {
+    rejectedSectionEl.hidden = true;
+    rejectedListEl.replaceChildren();
+  } else {
+    rejectedSectionEl.hidden = false;
+    rejectedLabelEl.textContent = `却下済み（${rejectedItems.length}件）`;
+    rejectedToggleEl.setAttribute('aria-expanded', String(state.rejectedOpen));
+    rejectedPanelEl.hidden = !state.rejectedOpen;
+    if (clearRejectedBtn && clearRejectedBtn.parentElement) {
+      clearRejectedBtn.parentElement.hidden = !isUnspecifiedUser();
+    }
+
+    if (state.rejectedOpen) {
+      const rejectedFrag = document.createDocumentFragment();
+      for (const item of rejectedItems) {
+        rejectedFrag.appendChild(createItemRowElement(item, { showCategory: true }));
+      }
+      rejectedListEl.replaceChildren(rejectedFrag);
+    } else {
+      rejectedListEl.replaceChildren();
+    }
+  }
+
+  return requestItems.length;
+}
+
 function renderPane(tabName, allItems) {
   const els = paneEls[tabName];
-
-  // 「要求」タブ（通常モードのみ表示：要求リスト + 却下済みセクション）
-  if (tabName === 'requests') {
-    const requestItems = allItems
-      .filter((item) => item.pending && !item.rejected && !item.checked)
-      .sort((a, b) => {
-        const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
-        if (pDiff !== 0) return pDiff;
-        return b.createdAt - a.createdAt;
-      });
-
-    const rejectedItems = allItems
-      .filter((item) => item.rejected)
-      .sort((a, b) => b.createdAt - a.createdAt);
-
-    const frag = document.createDocumentFragment();
-    for (const item of requestItems) {
-      frag.appendChild(createItemRowElement(item, { showCategory: true, isRequest: true }));
-    }
-    els.activeList.replaceChildren(frag);
-    els.emptyMessage.hidden = requestItems.length > 0;
-
-    if (rejectedItems.length === 0) {
-      els.rejectedSection.hidden = true;
-      els.rejectedList.replaceChildren();
-    } else {
-      els.rejectedSection.hidden = false;
-      els.rejectedLabel.textContent = `却下済み（${rejectedItems.length}件）`;
-      els.rejectedToggle.setAttribute('aria-expanded', String(state.rejectedOpen));
-      els.rejectedPanel.hidden = !state.rejectedOpen;
-      if (els.clearRejectedBtn && els.clearRejectedBtn.parentElement) {
-        els.clearRejectedBtn.parentElement.hidden = !isUnspecifiedUser();
-      }
-
-      if (state.rejectedOpen) {
-        const rejectedFrag = document.createDocumentFragment();
-        for (const item of rejectedItems) {
-          rejectedFrag.appendChild(createItemRowElement(item, { showCategory: true }));
-        }
-        els.rejectedList.replaceChildren(rejectedFrag);
-      } else {
-        els.rejectedList.replaceChildren();
-      }
-    }
-
-    return requestItems.length;
-  }
 
   // 通常タブ（すべて / 食品 / その他）：承諾済みのみ。シンプルモード時は人物指定なしのみ
   let scoped = allItems.filter((item) => !item.pending);
@@ -1122,23 +1138,21 @@ function renderPane(tabName, allItems) {
 
 function render() {
   const allItems = getAllNormalizedItems();
-  const visibleTabs = getVisibleTabs();
 
-  for (const tabName of visibleTabs) {
+  for (const tabName of TABS) {
     const count = renderPane(tabName, allItems);
-    if (tabName === 'requests') {
-      if (requestsCountEl) {
-        requestsCountEl.textContent = String(count);
-        requestsCountEl.hidden = count === 0;
-      }
-      continue;
-    }
     const tabBtn = tabButtons.find((btn) => btn.dataset.tab === tabName);
     if (tabBtn) {
       tabBtn.textContent =
         count > 0 ? `${TAB_LABELS[tabName]} (${count})` : TAB_LABELS[tabName];
     }
   }
+
+  const requestCount = renderRequestsView(allItems);
+  const showBadge =
+    !isSimpleModeActive() && state.view === 'list' && requestCount > 0;
+  requestsCountEl.textContent = String(requestCount);
+  requestsCountEl.hidden = !showBadge;
 
   // シートを開いている間に他端末で変更があった場合も重複判定を最新化
   if (!sheetBackdropEl.hidden) {
@@ -1147,7 +1161,7 @@ function render() {
 }
 
 // ==========================================================================
-// タブ切り替え & 滑らか横スライド（3タブ / 4タブ動的対応）
+// タブ切り替え・要求ビュー切り替え & 滑らか横スライド（3タブ）
 // ==========================================================================
 function applyTabPosition(index, animate) {
   const safeIndex = Math.max(0, index);
@@ -1158,8 +1172,7 @@ function applyTabPosition(index, animate) {
 }
 
 function setActiveTab(tabName, animate = true) {
-  const visibleTabs = getVisibleTabs();
-  const nextIndex = visibleTabs.indexOf(tabName);
+  const nextIndex = TABS.indexOf(tabName);
   if (nextIndex === -1) return;
 
   state.activeTab = tabName;
@@ -1190,7 +1203,7 @@ function applyHintsUI() {
         'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
     } else {
       allPaneGuideEl.textContent =
-        'すべてのジャンルのリストです。右下の「＋」から追加した項目はまず「要求」に入ります。';
+        'すべてのジャンルのリストです。右下の「＋」から追加した項目はまず左上の「要求」に入ります。';
     }
   }
 
@@ -1209,29 +1222,42 @@ function applyHintsUI() {
   if (requestsPaneGuideEl) {
     requestsPaneGuideEl.textContent = canManage
       ? 'ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。'
-      : 'ここにあるものは保留されている要求です。承諾されると買い物リストに追加されます。';
+      : 'ここにあるものは保留されている要求です。承諾されると買い物リストに追加されます。自分の要求は鉛筆で編集、×で削除できます。';
   }
+}
+
+function applyViewUI() {
+  const simpleActive = isSimpleModeActive();
+  if (simpleActive && state.view === 'requests') {
+    state.view = 'list';
+  }
+
+  const isRequests = !simpleActive && state.view === 'requests';
+  requestsNavBtn.hidden = simpleActive;
+  requestsNavClockIcon.hidden = isRequests;
+  requestsNavBackIcon.hidden = !isRequests;
+  requestsNavLabelEl.textContent = isRequests ? '戻る' : '要求';
+  requestsNavBtn.setAttribute('aria-label', isRequests ? 'リストへ戻る' : '要求一覧を開く');
+  appTitleEl.textContent = isRequests ? '要求' : '買い物リスト';
+
+  tabsBarEl.hidden = isRequests;
+  listAreaEl.hidden = isRequests;
+  requestsViewEl.hidden = !isRequests;
 }
 
 function applySimpleModeUI() {
-  const simpleActive = isSimpleModeActive();
-  simpleModeBadgeEl.hidden = !simpleActive;
-  if (requestsTabBtn) {
-    requestsTabBtn.hidden = simpleActive;
-  }
-  paneEls.requests.pane.hidden = simpleActive;
-
-  const visibleTabs = getVisibleTabs();
-  tabIndicatorEl.style.width = `${100 / visibleTabs.length}%`;
-
-  if (!visibleTabs.includes(state.activeTab)) {
-    setActiveTab('all', false);
-  } else {
-    applyTabPosition(visibleTabs.indexOf(state.activeTab), false);
-  }
-
+  simpleModeBadgeEl.hidden = !isSimpleModeActive();
+  applyViewUI();
+  applyTabPosition(TABS.indexOf(state.activeTab), false);
   applyHintsUI();
 }
+
+requestsNavBtn.addEventListener('click', () => {
+  if (isSimpleModeActive()) return;
+  state.view = state.view === 'requests' ? 'list' : 'requests';
+  applyViewUI();
+  render();
+});
 
 for (const btn of tabButtons) {
   btn.addEventListener('click', () => {
@@ -1284,14 +1310,13 @@ listAreaEl.addEventListener(
     e.preventDefault();
     dragLastDx = dx;
 
-    const visibleTabs = getVisibleTabs();
-    const currentIndex = visibleTabs.indexOf(state.activeTab);
+    const currentIndex = TABS.indexOf(state.activeTab);
     const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
 
     // 端のタブで外側へ引っ張ったときは抵抗感を付ける
     const isAtEdge =
       (currentIndex === 0 && dx > 0) ||
-      (currentIndex === visibleTabs.length - 1 && dx < 0);
+      (currentIndex === TABS.length - 1 && dx < 0);
     const effectiveDx = isAtEdge ? dx * 0.25 : dx;
 
     tabTrackEl.classList.remove('is-animating');
@@ -1299,7 +1324,7 @@ listAreaEl.addEventListener(
     tabTrackEl.style.transform = `translate3d(${-currentIndex * paneWidth + effectiveDx}px, 0, 0)`;
 
     const rawIndicator = (currentIndex - effectiveDx / paneWidth) * 100;
-    const clampedIndicator = Math.max(0, Math.min((visibleTabs.length - 1) * 100, rawIndicator));
+    const clampedIndicator = Math.max(0, Math.min((TABS.length - 1) * 100, rawIndicator));
     tabIndicatorEl.style.transform = `translate3d(${clampedIndicator}%, 0, 0)`;
   },
   { passive: false }
@@ -1317,20 +1342,19 @@ function finishSwipe() {
 
   if (!wasHorizontal) return;
 
-  const visibleTabs = getVisibleTabs();
-  const currentIndex = visibleTabs.indexOf(state.activeTab);
+  const currentIndex = TABS.indexOf(state.activeTab);
   const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
   const isFastFlick = Math.abs(dx) > 36 && elapsed < 260;
   const isFarEnough = Math.abs(dx) > paneWidth * 0.22;
 
   let nextIndex = currentIndex;
-  if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < visibleTabs.length - 1) {
+  if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < TABS.length - 1) {
     nextIndex = currentIndex + 1;
   } else if ((isFastFlick || isFarEnough) && dx > 0 && currentIndex > 0) {
     nextIndex = currentIndex - 1;
   }
 
-  setActiveTab(visibleTabs[nextIndex], true);
+  setActiveTab(TABS[nextIndex], true);
 }
 
 listAreaEl.addEventListener('touchend', finishSwipe, { passive: true });
@@ -1816,11 +1840,15 @@ document.addEventListener('keydown', (e) => {
     closeSettingsDialog();
   } else if (!sheetBackdropEl.hidden) {
     closeSheet();
+  } else if (state.view === 'requests') {
+    state.view = 'list';
+    applyViewUI();
+    render();
   }
 });
 
 // ==========================================================================
-// リスト操作（チェック・編集・削除・購入済み開閉・一括削除）
+// リスト操作（チェック・編集・削除・承諾・却下・一括削除）
 // ==========================================================================
 async function handleListClick(e) {
   const actionBtn = e.target.closest('button[data-action]');
@@ -1832,6 +1860,7 @@ async function handleListClick(e) {
   const raw = state.items[id];
   if (!raw) return;
 
+  const item = normalizeItem(id, raw);
   const action = actionBtn.dataset.action;
 
   // メモの開閉は全ユーザー利用可能
@@ -1842,18 +1871,40 @@ async function handleListClick(e) {
     } else {
       state.expandedMemoIds.delete(id);
     }
-    for (const memoEl of listAreaEl.querySelectorAll(`.item-row[data-id="${CSS.escape(id)}"] .item-memo`)) {
+    for (const memoEl of document.querySelectorAll(`.item-row[data-id="${CSS.escape(id)}"] .item-memo`)) {
       memoEl.classList.toggle('is-expanded', nextExpanded);
       memoEl.setAttribute('aria-expanded', String(nextExpanded));
     }
     return;
   }
 
-  // 承諾・却下・チェック・編集・削除は「指定なし」ユーザーのみ許可
+  // 編集・削除は「指定なし」または自分の未承諾要求のみ許可
+  if (action === 'edit') {
+    if (!canEditOrDeleteItem(item)) return;
+    openEditSheet(id);
+    return;
+  }
+
+  if (action === 'delete') {
+    if (!canEditOrDeleteItem(item)) return;
+    const backup = toPlainItemData(item);
+    openConfirmDialog(`「${backup.name}」を削除しますか？`, async () => {
+      try {
+        await store.removeOne(id);
+        showUndoSnackbar(`「${backup.name}」を削除しました`, { [id]: backup });
+      } catch {
+        state.dbError = '削除に失敗しました。通信状況を確認してください。';
+        updateStatusBanner();
+      }
+    });
+    return;
+  }
+
+  // 承諾・却下・チェックは「指定なし」ユーザーのみ許可
   if (!isUnspecifiedUser()) return;
 
   if (action === 'approve') {
-    const backup = toPlainItemData(normalizeItem(id, raw));
+    const backup = toPlainItemData(item);
     try {
       await store.update(id, { pending: false, rejected: false, rejectedAt: null });
       showUndoSnackbar(`「${backup.name}」をリストに追加しました`, { [id]: backup });
@@ -1865,7 +1916,7 @@ async function handleListClick(e) {
   }
 
   if (action === 'reject') {
-    const backup = toPlainItemData(normalizeItem(id, raw));
+    const backup = toPlainItemData(item);
     openRejectDialog(backup.name, async (reason) => {
       try {
         await store.update(id, {
@@ -1909,112 +1960,83 @@ async function handleListClick(e) {
       state.dbError = '更新に失敗しました。通信状況を確認してください。';
       updateStatusBanner();
     }
-    return;
   }
+}
 
-  if (action === 'edit') {
-    openEditSheet(id);
-    return;
-  }
+for (const tabName of TABS) {
+  const els = paneEls[tabName];
 
-  if (action === 'delete') {
-    const backup = toPlainItemData(normalizeItem(id, raw));
-    openConfirmDialog(`「${backup.name}」を削除しますか？`, async () => {
+  els.activeList.addEventListener('click', handleListClick);
+  els.completedList.addEventListener('click', handleListClick);
+
+  els.completedToggle.addEventListener('click', () => {
+    state.completedOpen[tabName] = !state.completedOpen[tabName];
+    render();
+  });
+
+  els.clearCompletedBtn.addEventListener('click', () => {
+    if (!isUnspecifiedUser()) return;
+    let scoped = getAllNormalizedItems().filter((item) => !item.pending);
+    if (isSimpleModeActive()) {
+      scoped = scoped.filter((item) => item.addedBy === '');
+    }
+    const targetCompleted = (
+      tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName)
+    ).filter((item) => item.checked && !item.rejected);
+
+    if (targetCompleted.length === 0) return;
+
+    const backupEntries = {};
+    const ids = [];
+    for (const item of targetCompleted) {
+      backupEntries[item.id] = toPlainItemData(item);
+      ids.push(item.id);
+    }
+
+    openConfirmDialog(`購入済みの${ids.length}件をすべて削除しますか？`, async () => {
       try {
-        await store.removeOne(id);
-        showUndoSnackbar(`「${backup.name}」を削除しました`, { [id]: backup });
+        await store.removeMany(ids);
+        showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
       } catch {
         state.dbError = '削除に失敗しました。通信状況を確認してください。';
         updateStatusBanner();
       }
     });
-  }
+  });
 }
 
-for (const tabName of ALL_TABS) {
-  const els = paneEls[tabName];
+// 要求ビューのイベント登録
+requestsListEl.addEventListener('click', handleListClick);
+rejectedListEl.addEventListener('click', handleListClick);
 
-  els.activeList.addEventListener('click', handleListClick);
+rejectedToggleEl.addEventListener('click', () => {
+  state.rejectedOpen = !state.rejectedOpen;
+  render();
+});
 
-  if (els.completedList) {
-    els.completedList.addEventListener('click', handleListClick);
-  }
-  if (els.rejectedList) {
-    els.rejectedList.addEventListener('click', handleListClick);
-  }
+clearRejectedBtn.addEventListener('click', () => {
+  if (!isUnspecifiedUser()) return;
+  const targetRejected = getAllNormalizedItems().filter((item) => item.rejected);
 
-  if (els.completedToggle) {
-    els.completedToggle.addEventListener('click', () => {
-      state.completedOpen[tabName] = !state.completedOpen[tabName];
-      render();
-    });
-  }
+  if (targetRejected.length === 0) return;
 
-  if (els.rejectedToggle) {
-    els.rejectedToggle.addEventListener('click', () => {
-      state.rejectedOpen = !state.rejectedOpen;
-      render();
-    });
+  const backupEntries = {};
+  const ids = [];
+  for (const item of targetRejected) {
+    backupEntries[item.id] = toPlainItemData(item);
+    ids.push(item.id);
   }
 
-  if (els.clearCompletedBtn) {
-    els.clearCompletedBtn.addEventListener('click', () => {
-      if (!isUnspecifiedUser()) return;
-      let scoped = getAllNormalizedItems().filter((item) => !item.pending);
-      if (isSimpleModeActive()) {
-        scoped = scoped.filter((item) => item.addedBy === '');
-      }
-      const targetCompleted = (
-        tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName)
-      ).filter((item) => item.checked && !item.rejected);
-
-      if (targetCompleted.length === 0) return;
-
-      const backupEntries = {};
-      const ids = [];
-      for (const item of targetCompleted) {
-        backupEntries[item.id] = toPlainItemData(item);
-        ids.push(item.id);
-      }
-
-      openConfirmDialog(`購入済みの${ids.length}件をすべて削除しますか？`, async () => {
-        try {
-          await store.removeMany(ids);
-          showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
-        } catch {
-          state.dbError = '削除に失敗しました。通信状況を確認してください。';
-          updateStatusBanner();
-        }
-      });
-    });
-  }
-
-  if (els.clearRejectedBtn) {
-    els.clearRejectedBtn.addEventListener('click', () => {
-      if (!isUnspecifiedUser()) return;
-      const targetRejected = getAllNormalizedItems().filter((item) => item.rejected);
-
-      if (targetRejected.length === 0) return;
-
-      const backupEntries = {};
-      const ids = [];
-      for (const item of targetRejected) {
-        backupEntries[item.id] = toPlainItemData(item);
-        ids.push(item.id);
-      }
-
-      openConfirmDialog(`却下済みの${ids.length}件をすべて削除しますか？`, async () => {
-        try {
-          await store.removeMany(ids);
-          showUndoSnackbar(`却下済み${ids.length}件を削除しました`, backupEntries);
-        } catch {
-          state.dbError = '削除に失敗しました。通信状況を確認してください。';
-          updateStatusBanner();
-        }
-      });
-    });
-  }
-}
+  openConfirmDialog(`却下済みの${ids.length}件をすべて削除しますか？`, async () => {
+    try {
+      await store.removeMany(ids);
+      showUndoSnackbar(`却下済み${ids.length}件を削除しました`, backupEntries);
+    } catch {
+      state.dbError = '削除に失敗しました。通信状況を確認してください。';
+      updateStatusBanner();
+    }
+  });
+});
 
 // ==========================================================================
 // 誤削除防止（元に戻す / Undo スナックバー：スライドで消去可能）
