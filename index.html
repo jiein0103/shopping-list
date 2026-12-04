@@ -32,12 +32,13 @@
         <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">その他</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="requests">要求</button>
         <span id="tab-indicator" class="tab-indicator" aria-hidden="true"></span>
       </nav>
       <div id="status-banner" class="status-banner" hidden></div>
     </header>
 
-    <!-- リスト領域（3ペイン横スライド対応） -->
+    <!-- リスト領域（横スライド対応） -->
     <main id="list-area" class="list-viewport">
       <div id="tab-track" class="tab-track">
         <section class="tab-pane" data-pane="all" aria-label="すべて">
@@ -156,9 +157,17 @@
             </div>
           </div>
         </section>
+
+        <section class="tab-pane" data-pane="requests" aria-label="要求">
+          <ul class="item-list active-list" aria-label="要求リスト"></ul>
+          <p class="empty-message" hidden>要求はありません</p>
+        </section>
       </div>
     </main>
   </div>
+
+  <!-- 左下シンプルモード表示 -->
+  <div id="simple-mode-badge" class="simple-mode-badge" hidden>シンプルモードON</div>
 
   <!-- 右下「＋」ボタン -->
   <button type="button" id="add-btn" class="fab" aria-label="項目を追加">
@@ -235,16 +244,6 @@
           </div>
         </div>
 
-        <div id="added-by-field" class="field">
-          <span class="field-label">追加した人</span>
-          <div class="chip-group" data-group="addedBy" role="radiogroup" aria-label="追加した人">
-            <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
-            <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
-            <button type="button" class="chip" data-value="かのん" aria-checked="false" role="radio">かのん</button>
-            <button type="button" class="chip" data-value="るの" aria-checked="false" role="radio">るの</button>
-          </div>
-        </div>
-
         <div class="sheet-footer">
           <button type="button" id="sheet-continue-btn" class="secondary-btn">続けて追加</button>
           <button type="submit" id="sheet-submit-btn" class="primary-btn">追加</button>
@@ -293,7 +292,7 @@
       </div>
       <div class="field">
         <span class="field-label">使用するユーザー</span>
-        <p class="dialog-note">ここで選んだ名前が、項目を追加するときの「追加した人」として登録されます。</p>
+        <p class="dialog-note">ここで選んだ名前で追加されます。「指定なし」以外はまず「要求」に入ります。</p>
         <div id="settings-user-group" class="chip-group" role="radiogroup" aria-label="使用するユーザー">
           <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
           <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
@@ -304,7 +303,7 @@
 
       <div class="field settings-section">
         <span class="field-label">シンプルモード</span>
-        <p class="dialog-note">メモと却下機能を非表示にし、パッと見て分かりやすく表示します。</p>
+        <p class="dialog-note">人物「指定なし」のみを表示し、メモ・却下・要求を非表示にします。</p>
         <div id="settings-simple-group" class="chip-group" role="radiogroup" aria-label="シンプルモード">
           <button type="button" class="chip" data-value="off" aria-checked="true" role="radio">オフ</button>
           <button type="button" class="chip" data-value="on" aria-checked="false" role="radio">オン</button>

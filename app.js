@@ -20,11 +20,13 @@ const FIREBASE_DB_CDN = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-dat
 // ==========================================================================
 // 定数・状態管理
 // ==========================================================================
-const TABS = ['all', 'food', 'daily'];
+const ALL_TABS = ['all', 'food', 'daily', 'requests'];
+const SIMPLE_TABS = ['all', 'food', 'daily'];
 const TAB_LABELS = {
   all: 'すべて',
   food: '食品',
-  daily: 'その他'
+  daily: 'その他',
+  requests: '要求'
 };
 const CATEGORY_LABELS = {
   food: '食品',
@@ -84,13 +86,15 @@ const state = {
 // DOM 要素の取得
 // ==========================================================================
 const tabButtons = Array.from(document.querySelectorAll('.tab'));
+const requestsTabBtn = tabButtons.find((btn) => btn.dataset.tab === 'requests');
 const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
 const listAreaEl = document.getElementById('list-area');
 const tabTrackEl = document.getElementById('tab-track');
+const simpleModeBadgeEl = document.getElementById('simple-mode-badge');
 
 const paneEls = {};
-for (const tabName of TABS) {
+for (const tabName of ALL_TABS) {
   const pane = document.querySelector(`.tab-pane[data-pane="${tabName}"]`);
   paneEls[tabName] = {
     pane,
@@ -119,7 +123,6 @@ const itemFormEl = document.getElementById('item-form');
 const itemNameInputEl = document.getElementById('item-input');
 const memoFieldEl = document.getElementById('memo-field');
 const itemMemoInputEl = document.getElementById('item-memo-input');
-const addedByFieldEl = document.getElementById('added-by-field');
 const historySuggestionsEl = document.getElementById('history-suggestions');
 const duplicateHintEl = document.getElementById('duplicate-hint');
 const sheetFeedbackEl = document.getElementById('sheet-feedback');
@@ -127,8 +130,7 @@ const sheetContinueBtn = document.getElementById('sheet-continue-btn');
 const sheetSubmitBtn = document.getElementById('sheet-submit-btn');
 const chipGroups = {
   category: document.querySelector('.chip-group[data-group="category"]'),
-  priority: document.querySelector('.chip-group[data-group="priority"]'),
-  addedBy: document.querySelector('.chip-group[data-group="addedBy"]')
+  priority: document.querySelector('.chip-group[data-group="priority"]')
 };
 
 const settingsBtn = document.getElementById('settings-btn');
@@ -759,6 +761,7 @@ function normalizeItem(id, raw) {
     addedBy,
     checked: Boolean(raw.checked),
     rejected: Boolean(raw.rejected),
+    pending: Boolean(raw.pending),
     rejectReason,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0
   };
@@ -773,15 +776,20 @@ function toPlainItemData(item) {
     addedBy: item.addedBy,
     checked: item.checked,
     rejected: Boolean(item.rejected),
+    pending: Boolean(item.pending),
     rejectReason: item.rejectReason || '',
     createdAt: item.createdAt
   };
 }
 
 // ==========================================================================
-// 描画ロジック（3ペイン一括更新 + タブ未購入件数表示）
+// 描画ロジック（全ペイン一括更新 + タブ件数表示）
 // ==========================================================================
-function createItemRowElement(item, showCategory) {
+function getVisibleTabs() {
+  return state.simpleMode ? SIMPLE_TABS : ALL_TABS;
+}
+
+function createItemRowElement(item, { showCategory, isRequest = false }) {
   const li = document.createElement('li');
   li.className = item.rejected
     ? 'item-row is-rejected'
@@ -790,27 +798,37 @@ function createItemRowElement(item, showCategory) {
       : 'item-row';
   li.dataset.id = item.id;
 
-  // 1. 左端: チェックボタン（購入済み・却下済みはタップで未購入に戻す）
-  const checkBtn = document.createElement('button');
-  checkBtn.type = 'button';
-  checkBtn.className = 'check-btn';
-  checkBtn.dataset.action = 'toggle';
-  checkBtn.setAttribute(
-    'aria-label',
-    item.rejected || item.checked
-      ? `${item.name}を未購入に戻す`
-      : `${item.name}を購入済みにする`
-  );
+  // 1. 左端: 要求タブは「承諾」ボタン、通常タブは丸チェックボタン
+  if (isRequest) {
+    const approveBtn = document.createElement('button');
+    approveBtn.type = 'button';
+    approveBtn.className = 'approve-btn';
+    approveBtn.dataset.action = 'approve';
+    approveBtn.setAttribute('aria-label', `${item.name}を承諾してリストに追加`);
+    approveBtn.textContent = '承諾';
+    li.appendChild(approveBtn);
+  } else {
+    const checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    checkBtn.className = 'check-btn';
+    checkBtn.dataset.action = 'toggle';
+    checkBtn.setAttribute(
+      'aria-label',
+      item.rejected || item.checked
+        ? `${item.name}を未購入に戻す`
+        : `${item.name}を購入済みにする`
+    );
 
-  const checkCircle = document.createElement('span');
-  checkCircle.className = 'check-circle';
-  if (item.rejected) {
-    checkCircle.innerHTML = SVG_MINUS;
-  } else if (item.checked) {
-    checkCircle.innerHTML = SVG_CHECK;
+    const checkCircle = document.createElement('span');
+    checkCircle.className = 'check-circle';
+    if (item.rejected) {
+      checkCircle.innerHTML = SVG_MINUS;
+    } else if (item.checked) {
+      checkCircle.innerHTML = SVG_CHECK;
+    }
+    checkBtn.appendChild(checkCircle);
+    li.appendChild(checkBtn);
   }
-  checkBtn.appendChild(checkCircle);
-  li.appendChild(checkBtn);
 
   // 2. 中央左: 品名 + 鉛筆ボタン + (「すべて」タブ時のみジャンル)
   const mainDiv = document.createElement('div');
@@ -909,8 +927,34 @@ function getAllNormalizedItems() {
 
 function renderPane(tabName, allItems) {
   const els = paneEls[tabName];
+
+  // 「要求」タブ（通常モードのみ表示）
+  if (tabName === 'requests') {
+    const requestItems = allItems
+      .filter((item) => item.pending && !item.rejected && !item.checked)
+      .sort((a, b) => {
+        const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+        if (pDiff !== 0) return pDiff;
+        return b.createdAt - a.createdAt;
+      });
+
+    const frag = document.createDocumentFragment();
+    for (const item of requestItems) {
+      frag.appendChild(createItemRowElement(item, { showCategory: true, isRequest: true }));
+    }
+    els.activeList.replaceChildren(frag);
+    els.emptyMessage.hidden = requestItems.length > 0;
+    return requestItems.length;
+  }
+
+  // 通常タブ（すべて / 食品 / その他）：承諾済みのみ。シンプルモード時は人物指定なしのみ
+  let scoped = allItems.filter((item) => !item.pending);
+  if (state.simpleMode) {
+    scoped = scoped.filter((item) => item.addedBy === '');
+  }
+
   const filtered =
-    tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName);
+    tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName);
 
   const activeItems = filtered
     .filter((item) => !item.checked && !item.rejected)
@@ -933,7 +977,7 @@ function renderPane(tabName, allItems) {
   // 未購入リスト描画
   const activeFrag = document.createDocumentFragment();
   for (const item of activeItems) {
-    activeFrag.appendChild(createItemRowElement(item, showCategory));
+    activeFrag.appendChild(createItemRowElement(item, { showCategory }));
   }
   els.activeList.replaceChildren(activeFrag);
   els.emptyMessage.hidden = activeItems.length > 0;
@@ -952,7 +996,7 @@ function renderPane(tabName, allItems) {
     if (isCompletedOpen) {
       const completedFrag = document.createDocumentFragment();
       for (const item of completedItems) {
-        completedFrag.appendChild(createItemRowElement(item, showCategory));
+        completedFrag.appendChild(createItemRowElement(item, { showCategory }));
       }
       els.completedList.replaceChildren(completedFrag);
     } else {
@@ -974,7 +1018,7 @@ function renderPane(tabName, allItems) {
     if (isRejectedOpen) {
       const rejectedFrag = document.createDocumentFragment();
       for (const item of rejectedItems) {
-        rejectedFrag.appendChild(createItemRowElement(item, showCategory));
+        rejectedFrag.appendChild(createItemRowElement(item, { showCategory }));
       }
       els.rejectedList.replaceChildren(rejectedFrag);
     } else {
@@ -987,13 +1031,14 @@ function renderPane(tabName, allItems) {
 
 function render() {
   const allItems = getAllNormalizedItems();
+  const visibleTabs = getVisibleTabs();
 
-  for (const tabName of TABS) {
-    const activeCount = renderPane(tabName, allItems);
+  for (const tabName of visibleTabs) {
+    const count = renderPane(tabName, allItems);
     const tabBtn = tabButtons.find((btn) => btn.dataset.tab === tabName);
     if (tabBtn) {
       tabBtn.textContent =
-        activeCount > 0 ? `${TAB_LABELS[tabName]} (${activeCount})` : TAB_LABELS[tabName];
+        count > 0 ? `${TAB_LABELS[tabName]} (${count})` : TAB_LABELS[tabName];
     }
   }
 
@@ -1004,17 +1049,19 @@ function render() {
 }
 
 // ==========================================================================
-// タブ切り替え & 滑らか横スライド（GPU transform）
+// タブ切り替え & 滑らか横スライド（3タブ / 4タブ動的対応）
 // ==========================================================================
 function applyTabPosition(index, animate) {
+  const safeIndex = Math.max(0, index);
   tabTrackEl.classList.toggle('is-animating', animate);
   tabIndicatorEl.classList.toggle('is-animating', animate);
-  tabTrackEl.style.transform = `translate3d(${-index * 100}%, 0, 0)`;
-  tabIndicatorEl.style.transform = `translate3d(${index * 100}%, 0, 0)`;
+  tabTrackEl.style.transform = `translate3d(${-safeIndex * 100}%, 0, 0)`;
+  tabIndicatorEl.style.transform = `translate3d(${safeIndex * 100}%, 0, 0)`;
 }
 
 function setActiveTab(tabName, animate = true) {
-  const nextIndex = TABS.indexOf(tabName);
+  const visibleTabs = getVisibleTabs();
+  const nextIndex = visibleTabs.indexOf(tabName);
   if (nextIndex === -1) return;
 
   state.activeTab = tabName;
@@ -1026,6 +1073,23 @@ function setActiveTab(tabName, animate = true) {
   }
 
   applyTabPosition(nextIndex, animate);
+}
+
+function applySimpleModeUI() {
+  simpleModeBadgeEl.hidden = !state.simpleMode;
+  if (requestsTabBtn) {
+    requestsTabBtn.hidden = state.simpleMode;
+  }
+  paneEls.requests.pane.hidden = state.simpleMode;
+
+  const visibleTabs = getVisibleTabs();
+  tabIndicatorEl.style.width = `${100 / visibleTabs.length}%`;
+
+  if (!visibleTabs.includes(state.activeTab)) {
+    setActiveTab('all', false);
+  } else {
+    applyTabPosition(visibleTabs.indexOf(state.activeTab), false);
+  }
 }
 
 for (const btn of tabButtons) {
@@ -1079,13 +1143,14 @@ listAreaEl.addEventListener(
     e.preventDefault();
     dragLastDx = dx;
 
-    const currentIndex = TABS.indexOf(state.activeTab);
+    const visibleTabs = getVisibleTabs();
+    const currentIndex = visibleTabs.indexOf(state.activeTab);
     const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
 
     // 端のタブで外側へ引っ張ったときは抵抗感を付ける
     const isAtEdge =
       (currentIndex === 0 && dx > 0) ||
-      (currentIndex === TABS.length - 1 && dx < 0);
+      (currentIndex === visibleTabs.length - 1 && dx < 0);
     const effectiveDx = isAtEdge ? dx * 0.25 : dx;
 
     tabTrackEl.classList.remove('is-animating');
@@ -1093,7 +1158,7 @@ listAreaEl.addEventListener(
     tabTrackEl.style.transform = `translate3d(${-currentIndex * paneWidth + effectiveDx}px, 0, 0)`;
 
     const rawIndicator = (currentIndex - effectiveDx / paneWidth) * 100;
-    const clampedIndicator = Math.max(0, Math.min((TABS.length - 1) * 100, rawIndicator));
+    const clampedIndicator = Math.max(0, Math.min((visibleTabs.length - 1) * 100, rawIndicator));
     tabIndicatorEl.style.transform = `translate3d(${clampedIndicator}%, 0, 0)`;
   },
   { passive: false }
@@ -1111,19 +1176,20 @@ function finishSwipe() {
 
   if (!wasHorizontal) return;
 
-  const currentIndex = TABS.indexOf(state.activeTab);
+  const visibleTabs = getVisibleTabs();
+  const currentIndex = visibleTabs.indexOf(state.activeTab);
   const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
   const isFastFlick = Math.abs(dx) > 36 && elapsed < 260;
   const isFarEnough = Math.abs(dx) > paneWidth * 0.22;
 
   let nextIndex = currentIndex;
-  if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < TABS.length - 1) {
+  if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < visibleTabs.length - 1) {
     nextIndex = currentIndex + 1;
   } else if ((isFastFlick || isFarEnough) && dx > 0 && currentIndex > 0) {
     nextIndex = currentIndex - 1;
   }
 
-  setActiveTab(TABS[nextIndex], true);
+  setActiveTab(visibleTabs[nextIndex], true);
 }
 
 listAreaEl.addEventListener('touchend', finishSwipe, { passive: true });
@@ -1171,13 +1237,29 @@ function updateDuplicateHint() {
     return;
   }
 
-  const hasDuplicate = Object.entries(state.items).some(([id, raw]) => {
-    if (!raw || raw.checked || raw.rejected) return false;
-    if (state.editingId && id === state.editingId) return false;
-    return normalizeNameForCompare(raw.name) === target;
-  });
+  let foundType = null; // 'active' | 'request'
+  for (const [id, raw] of Object.entries(state.items)) {
+    if (!raw || raw.checked || raw.rejected) continue;
+    if (state.editingId && id === state.editingId) continue;
+    if (state.simpleMode && (raw.pending || (typeof raw.addedBy === 'string' && raw.addedBy.trim()))) {
+      continue;
+    }
+    if (normalizeNameForCompare(raw.name) === target) {
+      foundType = raw.pending ? 'request' : 'active';
+      if (foundType === 'active') break;
+    }
+  }
 
-  duplicateHintEl.hidden = !hasDuplicate;
+  if (!foundType) {
+    duplicateHintEl.hidden = true;
+    return;
+  }
+
+  duplicateHintEl.textContent =
+    foundType === 'request'
+      ? '※すでに要求リストにあります'
+      : '※すでに未購入リストにあります';
+  duplicateHintEl.hidden = false;
 }
 
 function clearSheetFeedback() {
@@ -1284,7 +1366,6 @@ function resetAddFormFields() {
   currentCompositionKana = '';
   setChipValue('category', 'food');
   setChipValue('priority', 'urgent');
-  setChipValue('addedBy', getSavedUserName());
   duplicateHintEl.hidden = true;
   hideHistorySuggestions();
 }
@@ -1295,7 +1376,6 @@ function openAddSheet() {
   sheetSubmitBtn.textContent = '追加';
   sheetContinueBtn.hidden = false;
   memoFieldEl.hidden = state.simpleMode;
-  addedByFieldEl.hidden = true;
   clearSheetFeedback();
   resetAddFormFields();
 
@@ -1314,7 +1394,6 @@ function openEditSheet(id) {
   sheetSubmitBtn.textContent = '保存';
   sheetContinueBtn.hidden = true;
   memoFieldEl.hidden = state.simpleMode;
-  addedByFieldEl.hidden = false;
   clearSheetFeedback();
   committedReadingBuffer = '';
   currentCompositionKana = '';
@@ -1323,7 +1402,6 @@ function openEditSheet(id) {
 
   setChipValue('category', item.category);
   setChipValue('priority', item.priority);
-  setChipValue('addedBy', item.addedBy);
   hideHistorySuggestions();
   updateDuplicateHint();
 
@@ -1354,14 +1432,17 @@ async function submitSheet({ keepOpen = false } = {}) {
     : itemMemoInputEl.value.trim();
   const category = getChipValue('category') || 'food';
   const priority = getChipValue('priority') || 'urgent';
-  const addedBy = editingId ? (getChipValue('addedBy') || '') : getSavedUserName();
+  const addedBy = getSavedUserName();
+  const isRequestAdd = !editingId && addedBy.length > 0;
   const learnedReading = committedReadingBuffer || inferReading(name);
 
   recordNameHistory({ name, reading: learnedReading });
 
   if (keepOpen && !editingId) {
     resetAddFormFields();
-    showSheetFeedback(`「${name}」を追加しました`);
+    showSheetFeedback(
+      isRequestAdd ? `「${name}」を要求に追加しました` : `「${name}」を追加しました`
+    );
     itemNameInputEl.focus();
   } else {
     closeSheet();
@@ -1373,8 +1454,7 @@ async function submitSheet({ keepOpen = false } = {}) {
         name,
         memo,
         category,
-        priority,
-        addedBy
+        priority
       });
     } else {
       await store.add({
@@ -1385,9 +1465,13 @@ async function submitSheet({ keepOpen = false } = {}) {
         addedBy,
         checked: false,
         rejected: false,
+        pending: isRequestAdd,
         rejectReason: '',
         createdAt: Date.now()
       });
+      if (isRequestAdd && !keepOpen) {
+        showUndoSnackbar(`「${name}」を要求に追加しました`, null);
+      }
     }
   } catch {
     state.dbError = '保存に失敗しました。通信状況を確認してください。';
@@ -1470,6 +1554,7 @@ settingsSimpleGroupEl.addEventListener('click', (e) => {
   state.simpleMode = enabled;
   saveSimpleMode(enabled);
   renderSettingsSimpleSelection(enabled);
+  applySimpleModeUI();
   render();
 });
 
@@ -1568,10 +1653,27 @@ async function handleListClick(e) {
 
   const action = actionBtn.dataset.action;
 
+  if (action === 'approve') {
+    const backup = toPlainItemData(normalizeItem(id, raw));
+    try {
+      await store.update(id, { pending: false, rejected: false });
+      showUndoSnackbar(`「${backup.name}」をリストに追加しました`, { [id]: backup });
+    } catch {
+      state.dbError = '更新に失敗しました。通信状況を確認してください。';
+      updateStatusBanner();
+    }
+    return;
+  }
+
   if (action === 'toggle') {
     try {
       if (raw.rejected) {
-        await store.update(id, { rejected: false, checked: false, rejectReason: '' });
+        await store.update(id, {
+          rejected: false,
+          checked: false,
+          pending: false,
+          rejectReason: ''
+        });
       } else {
         await store.update(id, { checked: !raw.checked, rejected: false });
       }
@@ -1623,6 +1725,7 @@ async function handleListClick(e) {
           await store.update(id, {
             rejected: true,
             checked: false,
+            pending: false,
             rejectReason: reason || ''
           });
           showUndoSnackbar(`「${backup.name}」を却下済みに移動しました`, { [id]: backup });
@@ -1639,74 +1742,90 @@ async function handleListClick(e) {
   }
 }
 
-for (const tabName of TABS) {
+for (const tabName of ALL_TABS) {
   const els = paneEls[tabName];
 
   els.activeList.addEventListener('click', handleListClick);
-  els.completedList.addEventListener('click', handleListClick);
-  els.rejectedList.addEventListener('click', handleListClick);
 
-  els.completedToggle.addEventListener('click', () => {
-    state.completedOpen[tabName] = !state.completedOpen[tabName];
-    render();
-  });
+  if (els.completedList) {
+    els.completedList.addEventListener('click', handleListClick);
+  }
+  if (els.rejectedList) {
+    els.rejectedList.addEventListener('click', handleListClick);
+  }
 
-  els.rejectedToggle.addEventListener('click', () => {
-    state.rejectedOpen[tabName] = !state.rejectedOpen[tabName];
-    render();
-  });
-
-  els.clearCompletedBtn.addEventListener('click', () => {
-    const allItems = getAllNormalizedItems();
-    const targetCompleted = (
-      tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName)
-    ).filter((item) => item.checked && !item.rejected);
-
-    if (targetCompleted.length === 0) return;
-
-    const backupEntries = {};
-    const ids = [];
-    for (const item of targetCompleted) {
-      backupEntries[item.id] = toPlainItemData(item);
-      ids.push(item.id);
-    }
-
-    openConfirmDialog(`購入済みの${ids.length}件をすべて削除しますか？`, async () => {
-      try {
-        await store.removeMany(ids);
-        showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
-      } catch {
-        state.dbError = '削除に失敗しました。通信状況を確認してください。';
-        updateStatusBanner();
-      }
+  if (els.completedToggle) {
+    els.completedToggle.addEventListener('click', () => {
+      state.completedOpen[tabName] = !state.completedOpen[tabName];
+      render();
     });
-  });
+  }
 
-  els.clearRejectedBtn.addEventListener('click', () => {
-    const allItems = getAllNormalizedItems();
-    const targetRejected = (
-      tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName)
-    ).filter((item) => item.rejected);
-
-    if (targetRejected.length === 0) return;
-
-    const backupEntries = {};
-    const ids = [];
-    for (const item of targetRejected) {
-      backupEntries[item.id] = toPlainItemData(item);
-      ids.push(item.id);
-    }
-
-    openConfirmDialog(`却下済みの${ids.length}件をすべて削除しますか？`, async () => {
-      try {
-        await store.removeMany(ids);
-        showUndoSnackbar(`却下済み${ids.length}件を削除しました`, backupEntries);
-      } catch {
-        state.dbError = '削除に失敗しました。通信状況を確認してください。';
-        updateStatusBanner();
-      }
+  if (els.rejectedToggle) {
+    els.rejectedToggle.addEventListener('click', () => {
+      state.rejectedOpen[tabName] = !state.rejectedOpen[tabName];
+      render();
     });
-  });
+  }
+
+  if (els.clearCompletedBtn) {
+    els.clearCompletedBtn.addEventListener('click', () => {
+      let scoped = getAllNormalizedItems().filter((item) => !item.pending);
+      if (state.simpleMode) {
+        scoped = scoped.filter((item) => item.addedBy === '');
+      }
+      const targetCompleted = (
+        tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName)
+      ).filter((item) => item.checked && !item.rejected);
+
+      if (targetCompleted.length === 0) return;
+
+      const backupEntries = {};
+      const ids = [];
+      for (const item of targetCompleted) {
+        backupEntries[item.id] = toPlainItemData(item);
+        ids.push(item.id);
+      }
+
+      openConfirmDialog(`購入済みの${ids.length}件をすべて削除しますか？`, async () => {
+        try {
+          await store.removeMany(ids);
+          showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
+        } catch {
+          state.dbError = '削除に失敗しました。通信状況を確認してください。';
+          updateStatusBanner();
+        }
+      });
+    });
+  }
+
+  if (els.clearRejectedBtn) {
+    els.clearRejectedBtn.addEventListener('click', () => {
+      const scoped = getAllNormalizedItems().filter((item) => !item.pending);
+      const targetRejected = (
+        tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName)
+      ).filter((item) => item.rejected);
+
+      if (targetRejected.length === 0) return;
+
+      const backupEntries = {};
+      const ids = [];
+      for (const item of targetRejected) {
+        backupEntries[item.id] = toPlainItemData(item);
+        ids.push(item.id);
+      }
+
+      openConfirmDialog(`却下済みの${ids.length}件をすべて削除しますか？`, async () => {
+        try {
+          await store.removeMany(ids);
+          showUndoSnackbar(`却下済み${ids.length}件を削除しました`, backupEntries);
+        } catch {
+          state.dbError = '削除に失敗しました。通信状況を確認してください。';
+          updateStatusBanner();
+        }
+      });
+    });
+  }
 }
 
 // ==========================================================================
@@ -1743,6 +1862,7 @@ function showUndoSnackbar(message, deletedEntries) {
   resetSnackbarTransform();
   state.lastDeleted = deletedEntries;
   snackbarTextEl.textContent = message;
+  snackbarUndoBtn.hidden = !deletedEntries;
   snackbarEl.hidden = false;
 
   state.snackbarTimer = setTimeout(() => {
@@ -1869,7 +1989,7 @@ snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true 
 // 起動・Service Worker 登録
 // ==========================================================================
 state.simpleMode = loadSimpleMode();
-applyTabPosition(0, false);
+applySimpleModeUI();
 updateStatusBanner();
 
 store.subscribe((data) => {
