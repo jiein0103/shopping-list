@@ -25,7 +25,7 @@
       <nav class="tabs" role="tablist" aria-label="ジャンル切り替え">
         <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
         <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">日用品</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">その他</button>
         <span id="tab-indicator" class="tab-indicator" aria-hidden="true"></span>
       </nav>
       <div id="status-banner" class="status-banner" hidden></div>
@@ -37,6 +37,7 @@
         <section class="tab-pane" data-pane="all" aria-label="すべて">
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
+
           <div class="completed-section" hidden>
             <button type="button" class="completed-toggle" aria-expanded="false">
               <span class="completed-toggle-left">
@@ -50,6 +51,23 @@
               <ul class="item-list completed-list" aria-label="購入済みリスト"></ul>
               <div class="completed-actions">
                 <button type="button" class="text-btn clear-completed-btn">購入済みをすべて削除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rejected-section" hidden>
+            <button type="button" class="rejected-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="rejected-label">却下済み（0件）</span>
+              </span>
+            </button>
+            <div class="rejected-panel" hidden>
+              <ul class="item-list rejected-list" aria-label="却下済みリスト"></ul>
+              <div class="completed-actions">
+                <button type="button" class="text-btn clear-rejected-btn">却下済みをすべて削除</button>
               </div>
             </div>
           </div>
@@ -58,6 +76,7 @@
         <section class="tab-pane" data-pane="food" aria-label="食品">
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
+
           <div class="completed-section" hidden>
             <button type="button" class="completed-toggle" aria-expanded="false">
               <span class="completed-toggle-left">
@@ -74,11 +93,29 @@
               </div>
             </div>
           </div>
+
+          <div class="rejected-section" hidden>
+            <button type="button" class="rejected-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="rejected-label">却下済み（0件）</span>
+              </span>
+            </button>
+            <div class="rejected-panel" hidden>
+              <ul class="item-list rejected-list" aria-label="却下済みリスト"></ul>
+              <div class="completed-actions">
+                <button type="button" class="text-btn clear-rejected-btn">却下済みをすべて削除</button>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <section class="tab-pane" data-pane="daily" aria-label="日用品">
+        <section class="tab-pane" data-pane="daily" aria-label="その他">
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
+
           <div class="completed-section" hidden>
             <button type="button" class="completed-toggle" aria-expanded="false">
               <span class="completed-toggle-left">
@@ -92,6 +129,23 @@
               <ul class="item-list completed-list" aria-label="購入済みリスト"></ul>
               <div class="completed-actions">
                 <button type="button" class="text-btn clear-completed-btn">購入済みをすべて削除</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rejected-section" hidden>
+            <button type="button" class="rejected-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="rejected-label">却下済み（0件）</span>
+              </span>
+            </button>
+            <div class="rejected-panel" hidden>
+              <ul class="item-list rejected-list" aria-label="却下済みリスト"></ul>
+              <div class="completed-actions">
+                <button type="button" class="text-btn clear-rejected-btn">却下済みをすべて削除</button>
               </div>
             </div>
           </div>
@@ -107,7 +161,7 @@
     </svg>
   </button>
 
-  <!-- 追加・編集ボトムシート -->
+  <!-- 追加・編集シート -->
   <div id="sheet-backdrop" class="sheet-backdrop" hidden>
     <div id="item-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet-header">
@@ -162,7 +216,7 @@
           <span class="field-label">ジャンル</span>
           <div class="chip-group" data-group="category" role="radiogroup" aria-label="ジャンル">
             <button type="button" class="chip" data-value="food" aria-checked="true" role="radio">食品</button>
-            <button type="button" class="chip" data-value="daily" aria-checked="false" role="radio">日用品</button>
+            <button type="button" class="chip" data-value="daily" aria-checked="false" role="radio">その他</button>
           </div>
         </div>
 
@@ -193,13 +247,14 @@
     </div>
   </div>
 
-  <!-- 削除確認ダイアログ -->
+  <!-- 削除・却下確認ダイアログ -->
   <div id="confirm-backdrop" class="dialog-backdrop" hidden>
     <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message">
       <p id="confirm-message" class="dialog-message"></p>
-      <div class="dialog-actions">
-        <button type="button" id="confirm-cancel-btn" class="dialog-btn">キャンセル</button>
+      <div id="confirm-actions" class="dialog-actions">
+        <button type="button" id="confirm-reject-btn" class="dialog-btn is-secondary" hidden>却下する</button>
         <button type="button" id="confirm-ok-btn" class="dialog-btn is-primary">削除する</button>
+        <button type="button" id="confirm-cancel-btn" class="dialog-btn">キャンセル</button>
       </div>
     </div>
   </div>

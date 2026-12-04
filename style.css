@@ -226,6 +226,12 @@ button {
   border-color: var(--sub);
 }
 
+.item-row.is-rejected .check-circle {
+  background-color: var(--surface-subtle);
+  border-color: var(--sub);
+  color: var(--sub);
+}
+
 /* 中央左: 品名 + 鉛筆アイコン + (すべてタブ時のジャンル) */
 .item-main {
   flex: 1;
@@ -250,7 +256,8 @@ button {
   overflow-wrap: anywhere;
 }
 
-.item-row.is-checked .item-name {
+.item-row.is-checked .item-name,
+.item-row.is-rejected .item-name {
   color: var(--sub);
   text-decoration: line-through;
 }
@@ -270,27 +277,51 @@ button {
   background-color: var(--surface-subtle);
 }
 
+/* タグ表記（メモと明確に区別する控えめな枠付きラベル） */
 .item-category {
-  font-size: 11px;
-  line-height: 1.25;
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  line-height: 1.4;
   color: var(--sub);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
+/* メモ（開閉マーク付き：初期は1行省略・タップで全文展開） */
 .item-memo {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
   width: 100%;
-  margin-top: 2px;
+  margin-top: 3px;
   padding: 2px 0;
   text-align: left;
   font-size: 12px;
   line-height: 1.35;
   color: var(--sub);
+}
+
+.item-memo-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.item-memo.is-expanded .item-memo-icon {
+  transform: rotate(90deg);
+}
+
+.item-memo-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.item-memo.is-expanded {
+.item-memo.is-expanded .item-memo-text {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -327,7 +358,8 @@ button {
   color: var(--sub);
 }
 
-.item-row.is-checked .meta-priority.is-urgent {
+.item-row.is-checked .meta-priority.is-urgent,
+.item-row.is-rejected .meta-priority.is-urgent {
   color: var(--sub);
   font-weight: 400;
 }
@@ -354,12 +386,14 @@ button {
   background-color: var(--surface-subtle);
 }
 
-/* 購入済み折りたたみセクション */
-.completed-section {
+/* 購入済み・却下済み折りたたみセクション */
+.completed-section,
+.rejected-section {
   margin-top: 8px;
 }
 
-.completed-toggle {
+.completed-toggle,
+.rejected-toggle {
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
@@ -372,7 +406,8 @@ button {
   border-bottom: 1px solid var(--border);
 }
 
-.completed-toggle:active {
+.completed-toggle:active,
+.rejected-toggle:active {
   background-color: var(--surface-subtle);
 }
 
@@ -382,7 +417,8 @@ button {
   gap: 6px;
 }
 
-.completed-toggle[aria-expanded="true"] .icon-chevron {
+.completed-toggle[aria-expanded="true"] .icon-chevron,
+.rejected-toggle[aria-expanded="true"] .icon-chevron {
   transform: rotate(90deg);
 }
 
@@ -664,8 +700,18 @@ button {
 
 .dialog-actions {
   display: flex;
-  justify-content: flex-end;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
   gap: 8px;
+}
+
+.dialog-actions.is-three-way {
+  flex-direction: column;
+}
+
+.dialog-actions.is-three-way .dialog-btn {
+  width: 100%;
+  height: 40px;
 }
 
 .dialog-btn {
@@ -682,6 +728,12 @@ button {
 
 .dialog-btn:active {
   background-color: var(--surface-subtle);
+}
+
+.dialog-btn.is-secondary {
+  color: var(--text);
+  border-color: var(--text);
+  font-weight: 600;
 }
 
 .dialog-btn.is-primary {

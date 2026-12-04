@@ -24,11 +24,11 @@ const TABS = ['all', 'food', 'daily'];
 const TAB_LABELS = {
   all: 'すべて',
   food: '食品',
-  daily: '日用品'
+  daily: 'その他'
 };
 const CATEGORY_LABELS = {
   food: '食品',
-  daily: '日用品'
+  daily: 'その他'
 };
 const PRIORITY_ORDER = {
   urgent: 0,
@@ -58,12 +58,18 @@ const state = {
     food: false,
     daily: false
   },
+  rejectedOpen: {
+    all: false,
+    food: false,
+    daily: false
+  },
   editingId: null,
   expandedMemoIds: new Set(),
   lastDeleted: null, // { [id]: itemData }
   snackbarTimer: null,
   feedbackTimer: null,
   pendingConfirmAction: null,
+  pendingRejectAction: null,
   offline: !navigator.onLine,
   firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
   hasEverConnected: false,
@@ -91,7 +97,13 @@ for (const tabName of TABS) {
     completedLabel: pane.querySelector('.completed-label'),
     completedPanel: pane.querySelector('.completed-panel'),
     completedList: pane.querySelector('.completed-list'),
-    clearCompletedBtn: pane.querySelector('.clear-completed-btn')
+    clearCompletedBtn: pane.querySelector('.clear-completed-btn'),
+    rejectedSection: pane.querySelector('.rejected-section'),
+    rejectedToggle: pane.querySelector('.rejected-toggle'),
+    rejectedLabel: pane.querySelector('.rejected-label'),
+    rejectedPanel: pane.querySelector('.rejected-panel'),
+    rejectedList: pane.querySelector('.rejected-list'),
+    clearRejectedBtn: pane.querySelector('.clear-rejected-btn')
   };
 }
 
@@ -115,6 +127,8 @@ const chipGroups = {
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
+const confirmActionsEl = document.getElementById('confirm-actions');
+const confirmRejectBtn = document.getElementById('confirm-reject-btn');
 const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
 const confirmOkBtn = document.getElementById('confirm-ok-btn');
 
@@ -126,6 +140,16 @@ const snackbarUndoBtn = document.getElementById('snackbar-undo-btn');
 const SVG_CHECK =
   '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">' +
   '<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '</svg>';
+
+const SVG_MINUS =
+  '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">' +
+  '<path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>' +
+  '</svg>';
+
+const SVG_MEMO_CHEVRON =
+  '<svg class="item-memo-icon" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">' +
+  '<path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
   '</svg>';
 
 const SVG_PENCIL =
@@ -687,6 +711,7 @@ function normalizeItem(id, raw) {
     priority,
     addedBy,
     checked: Boolean(raw.checked),
+    rejected: Boolean(raw.rejected),
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0
   };
 }
@@ -699,6 +724,7 @@ function toPlainItemData(item) {
     priority: item.priority,
     addedBy: item.addedBy,
     checked: item.checked,
+    rejected: Boolean(item.rejected),
     createdAt: item.createdAt
   };
 }
@@ -708,22 +734,30 @@ function toPlainItemData(item) {
 // ==========================================================================
 function createItemRowElement(item, showCategory) {
   const li = document.createElement('li');
-  li.className = item.checked ? 'item-row is-checked' : 'item-row';
+  li.className = item.rejected
+    ? 'item-row is-rejected'
+    : item.checked
+      ? 'item-row is-checked'
+      : 'item-row';
   li.dataset.id = item.id;
 
-  // 1. 左端: チェックボタン
+  // 1. 左端: チェックボタン（購入済み・却下済みはタップで未購入に戻す）
   const checkBtn = document.createElement('button');
   checkBtn.type = 'button';
   checkBtn.className = 'check-btn';
   checkBtn.dataset.action = 'toggle';
   checkBtn.setAttribute(
     'aria-label',
-    item.checked ? `${item.name}を未購入に戻す` : `${item.name}を購入済みにする`
+    item.rejected || item.checked
+      ? `${item.name}を未購入に戻す`
+      : `${item.name}を購入済みにする`
   );
 
   const checkCircle = document.createElement('span');
   checkCircle.className = 'check-circle';
-  if (item.checked) {
+  if (item.rejected) {
+    checkCircle.innerHTML = SVG_MINUS;
+  } else if (item.checked) {
     checkCircle.innerHTML = SVG_CHECK;
   }
   checkBtn.appendChild(checkCircle);
@@ -765,7 +799,13 @@ function createItemRowElement(item, showCategory) {
     memoBtn.className = isExpanded ? 'item-memo is-expanded' : 'item-memo';
     memoBtn.dataset.action = 'toggle-memo';
     memoBtn.setAttribute('aria-expanded', String(isExpanded));
-    memoBtn.textContent = item.memo;
+    memoBtn.innerHTML = SVG_MEMO_CHEVRON;
+
+    const memoText = document.createElement('span');
+    memoText.className = 'item-memo-text';
+    memoText.textContent = item.memo;
+    memoBtn.appendChild(memoText);
+
     mainDiv.appendChild(memoBtn);
   }
 
@@ -813,7 +853,7 @@ function renderPane(tabName, allItems) {
     tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName);
 
   const activeItems = filtered
-    .filter((item) => !item.checked)
+    .filter((item) => !item.checked && !item.rejected)
     .sort((a, b) => {
       const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
       if (pDiff !== 0) return pDiff;
@@ -821,7 +861,11 @@ function renderPane(tabName, allItems) {
     });
 
   const completedItems = filtered
-    .filter((item) => item.checked)
+    .filter((item) => item.checked && !item.rejected)
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const rejectedItems = filtered
+    .filter((item) => item.rejected)
     .sort((a, b) => b.createdAt - a.createdAt);
 
   const showCategory = tabName === 'all';
@@ -835,17 +879,17 @@ function renderPane(tabName, allItems) {
   els.emptyMessage.hidden = activeItems.length > 0;
 
   // 購入済みセクション描画
-  const isOpen = Boolean(state.completedOpen[tabName]);
+  const isCompletedOpen = Boolean(state.completedOpen[tabName]);
   if (completedItems.length === 0) {
     els.completedSection.hidden = true;
     els.completedList.replaceChildren();
   } else {
     els.completedSection.hidden = false;
     els.completedLabel.textContent = `購入済み（${completedItems.length}件）`;
-    els.completedToggle.setAttribute('aria-expanded', String(isOpen));
-    els.completedPanel.hidden = !isOpen;
+    els.completedToggle.setAttribute('aria-expanded', String(isCompletedOpen));
+    els.completedPanel.hidden = !isCompletedOpen;
 
-    if (isOpen) {
+    if (isCompletedOpen) {
       const completedFrag = document.createDocumentFragment();
       for (const item of completedItems) {
         completedFrag.appendChild(createItemRowElement(item, showCategory));
@@ -853,6 +897,28 @@ function renderPane(tabName, allItems) {
       els.completedList.replaceChildren(completedFrag);
     } else {
       els.completedList.replaceChildren();
+    }
+  }
+
+  // 却下済みセクション描画
+  const isRejectedOpen = Boolean(state.rejectedOpen[tabName]);
+  if (rejectedItems.length === 0) {
+    els.rejectedSection.hidden = true;
+    els.rejectedList.replaceChildren();
+  } else {
+    els.rejectedSection.hidden = false;
+    els.rejectedLabel.textContent = `却下済み（${rejectedItems.length}件）`;
+    els.rejectedToggle.setAttribute('aria-expanded', String(isRejectedOpen));
+    els.rejectedPanel.hidden = !isRejectedOpen;
+
+    if (isRejectedOpen) {
+      const rejectedFrag = document.createDocumentFragment();
+      for (const item of rejectedItems) {
+        rejectedFrag.appendChild(createItemRowElement(item, showCategory));
+      }
+      els.rejectedList.replaceChildren(rejectedFrag);
+    } else {
+      els.rejectedList.replaceChildren();
     }
   }
 
@@ -1039,7 +1105,7 @@ function updateDuplicateHint() {
   }
 
   const hasDuplicate = Object.entries(state.items).some(([id, raw]) => {
-    if (!raw || raw.checked) return false;
+    if (!raw || raw.checked || raw.rejected) return false;
     if (state.editingId && id === state.editingId) return false;
     return normalizeNameForCompare(raw.name) === target;
   });
@@ -1244,6 +1310,7 @@ async function submitSheet({ keepOpen = false } = {}) {
         priority,
         addedBy,
         checked: false,
+        rejected: false,
         createdAt: Date.now()
       });
     }
@@ -1272,18 +1339,25 @@ sheetContinueBtn.addEventListener('click', () => {
 });
 
 // ==========================================================================
-// 削除確認ダイアログ
+// 削除・却下確認ダイアログ
 // ==========================================================================
-function openConfirmDialog(message, onConfirm) {
+function openConfirmDialog(message, onConfirm, onReject = null) {
   confirmMessageEl.textContent = message;
   state.pendingConfirmAction = onConfirm;
+  state.pendingRejectAction = onReject;
+
+  const hasReject = typeof onReject === 'function';
+  confirmRejectBtn.hidden = !hasReject;
+  confirmActionsEl.classList.toggle('is-three-way', hasReject);
+
   confirmBackdropEl.hidden = false;
-  confirmOkBtn.focus();
+  (hasReject ? confirmRejectBtn : confirmOkBtn).focus();
 }
 
 function closeConfirmDialog() {
   confirmBackdropEl.hidden = true;
   state.pendingConfirmAction = null;
+  state.pendingRejectAction = null;
 }
 
 confirmCancelBtn.addEventListener('click', closeConfirmDialog);
@@ -1291,6 +1365,14 @@ confirmCancelBtn.addEventListener('click', closeConfirmDialog);
 confirmBackdropEl.addEventListener('click', (e) => {
   if (e.target === confirmBackdropEl) {
     closeConfirmDialog();
+  }
+});
+
+confirmRejectBtn.addEventListener('click', async () => {
+  const action = state.pendingRejectAction;
+  closeConfirmDialog();
+  if (action) {
+    await action();
   }
 });
 
@@ -1328,7 +1410,11 @@ async function handleListClick(e) {
 
   if (action === 'toggle') {
     try {
-      await store.update(id, { checked: !raw.checked });
+      if (raw.rejected) {
+        await store.update(id, { rejected: false, checked: false });
+      } else {
+        await store.update(id, { checked: !raw.checked, rejected: false });
+      }
     } catch {
       state.dbError = '更新に失敗しました。通信状況を確認してください。';
       updateStatusBanner();
@@ -1357,7 +1443,7 @@ async function handleListClick(e) {
 
   if (action === 'delete') {
     const backup = toPlainItemData(normalizeItem(id, raw));
-    openConfirmDialog(`「${backup.name}」を削除しますか？`, async () => {
+    const onDelete = async () => {
       try {
         await store.removeOne(id);
         showUndoSnackbar(`「${backup.name}」を削除しました`, { [id]: backup });
@@ -1365,7 +1451,22 @@ async function handleListClick(e) {
         state.dbError = '削除に失敗しました。通信状況を確認してください。';
         updateStatusBanner();
       }
-    });
+    };
+
+    if (backup.rejected) {
+      openConfirmDialog(`「${backup.name}」を完全に削除しますか？`, onDelete);
+    } else {
+      const onReject = async () => {
+        try {
+          await store.update(id, { rejected: true, checked: false });
+          showUndoSnackbar(`「${backup.name}」を却下済みに移動しました`, { [id]: backup });
+        } catch {
+          state.dbError = '更新に失敗しました。通信状況を確認してください。';
+          updateStatusBanner();
+        }
+      };
+      openConfirmDialog(`「${backup.name}」をどうしますか？`, onDelete, onReject);
+    }
   }
 }
 
@@ -1374,9 +1475,15 @@ for (const tabName of TABS) {
 
   els.activeList.addEventListener('click', handleListClick);
   els.completedList.addEventListener('click', handleListClick);
+  els.rejectedList.addEventListener('click', handleListClick);
 
   els.completedToggle.addEventListener('click', () => {
     state.completedOpen[tabName] = !state.completedOpen[tabName];
+    render();
+  });
+
+  els.rejectedToggle.addEventListener('click', () => {
+    state.rejectedOpen[tabName] = !state.rejectedOpen[tabName];
     render();
   });
 
@@ -1384,7 +1491,7 @@ for (const tabName of TABS) {
     const allItems = getAllNormalizedItems();
     const targetCompleted = (
       tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName)
-    ).filter((item) => item.checked);
+    ).filter((item) => item.checked && !item.rejected);
 
     if (targetCompleted.length === 0) return;
 
@@ -1399,6 +1506,32 @@ for (const tabName of TABS) {
       try {
         await store.removeMany(ids);
         showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
+      } catch {
+        state.dbError = '削除に失敗しました。通信状況を確認してください。';
+        updateStatusBanner();
+      }
+    });
+  });
+
+  els.clearRejectedBtn.addEventListener('click', () => {
+    const allItems = getAllNormalizedItems();
+    const targetRejected = (
+      tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName)
+    ).filter((item) => item.rejected);
+
+    if (targetRejected.length === 0) return;
+
+    const backupEntries = {};
+    const ids = [];
+    for (const item of targetRejected) {
+      backupEntries[item.id] = toPlainItemData(item);
+      ids.push(item.id);
+    }
+
+    openConfirmDialog(`却下済みの${ids.length}件をすべて削除しますか？`, async () => {
+      try {
+        await store.removeMany(ids);
+        showUndoSnackbar(`却下済み${ids.length}件を削除しました`, backupEntries);
       } catch {
         state.dbError = '削除に失敗しました。通信状況を確認してください。';
         updateStatusBanner();
