@@ -35,6 +35,11 @@ const PRIORITY_ORDER = {
   cheap: 1,
   anytime: 2
 };
+const PRIORITY_LABELS = {
+  urgent: '今すぐ必要',
+  cheap: '安かったら',
+  anytime: 'いつでもいい'
+};
 
 const STORAGE_KEYS = {
   cache: 'shopping_list_cache_v1',
@@ -54,6 +59,7 @@ const state = {
     daily: false
   },
   editingId: null,
+  expandedMemoIds: new Set(),
   lastDeleted: null, // { [id]: itemData }
   snackbarTimer: null,
   feedbackTimer: null,
@@ -745,56 +751,43 @@ function createItemRowElement(item, showCategory) {
 
   mainDiv.appendChild(nameRow);
 
-  if (showCategory || item.memo) {
-    const subRow = document.createElement('div');
-    subRow.className = 'item-sub-row';
+  if (showCategory) {
+    const categorySpan = document.createElement('span');
+    categorySpan.className = 'item-category';
+    categorySpan.textContent = CATEGORY_LABELS[item.category];
+    mainDiv.appendChild(categorySpan);
+  }
 
-    if (showCategory) {
-      const categorySpan = document.createElement('span');
-      categorySpan.className = 'item-category';
-      categorySpan.textContent = item.memo
-        ? `${CATEGORY_LABELS[item.category]}・`
-        : CATEGORY_LABELS[item.category];
-      subRow.appendChild(categorySpan);
-    }
-
-    if (item.memo) {
-      const memoSpan = document.createElement('span');
-      memoSpan.className = 'item-memo';
-      memoSpan.textContent = item.memo;
-      subRow.appendChild(memoSpan);
-    }
-
-    mainDiv.appendChild(subRow);
+  if (item.memo) {
+    const isExpanded = state.expandedMemoIds.has(item.id);
+    const memoBtn = document.createElement('button');
+    memoBtn.type = 'button';
+    memoBtn.className = isExpanded ? 'item-memo is-expanded' : 'item-memo';
+    memoBtn.dataset.action = 'toggle-memo';
+    memoBtn.setAttribute('aria-expanded', String(isExpanded));
+    memoBtn.textContent = item.memo;
+    mainDiv.appendChild(memoBtn);
   }
 
   li.appendChild(mainDiv);
 
   // 3. 右側（右揃え・縦2段: 重要度 + 追加した人）
-  const hasPriorityText = item.priority === 'urgent' || item.priority === 'cheap';
-  const hasPerson = item.addedBy.length > 0;
+  const metaDiv = document.createElement('div');
+  metaDiv.className = 'item-meta';
 
-  if (hasPriorityText || hasPerson) {
-    const metaDiv = document.createElement('div');
-    metaDiv.className = 'item-meta';
+  const prioritySpan = document.createElement('span');
+  prioritySpan.className = `meta-priority is-${item.priority}`;
+  prioritySpan.textContent = PRIORITY_LABELS[item.priority] || PRIORITY_LABELS.anytime;
+  metaDiv.appendChild(prioritySpan);
 
-    if (hasPriorityText) {
-      const prioritySpan = document.createElement('span');
-      prioritySpan.className =
-        item.priority === 'urgent' ? 'meta-priority is-urgent' : 'meta-priority is-cheap';
-      prioritySpan.textContent = item.priority === 'urgent' ? '今すぐ必要' : '安かったら';
-      metaDiv.appendChild(prioritySpan);
-    }
-
-    if (hasPerson) {
-      const personSpan = document.createElement('span');
-      personSpan.className = 'meta-person';
-      personSpan.textContent = `（${item.addedBy}）`;
-      metaDiv.appendChild(personSpan);
-    }
-
-    li.appendChild(metaDiv);
+  if (item.addedBy.length > 0) {
+    const personSpan = document.createElement('span');
+    personSpan.className = 'meta-person';
+    personSpan.textContent = `（${item.addedBy}）`;
+    metaDiv.appendChild(personSpan);
   }
+
+  li.appendChild(metaDiv);
 
   // 4. 右端: 削除ボタン
   const deleteBtn = document.createElement('button');
@@ -1072,7 +1065,7 @@ function showSheetFeedback(message) {
   }, 2500);
 }
 
-// スマホのキーボード表示時に、入力欄・ボタンがキーボードに隠れないよう配置調整
+// スマホのキーボード表示時も可視領域内に収めてスクロール可能にする（位置は常に上部固定）
 function syncSheetViewport() {
   if (sheetBackdropEl.hidden) return;
   const vv = window.visualViewport;
@@ -1080,15 +1073,11 @@ function syncSheetViewport() {
 
   sheetBackdropEl.style.top = `${vv.offsetTop}px`;
   sheetBackdropEl.style.height = `${vv.height}px`;
-
-  const isKeyboardOpen = window.innerHeight - vv.height > 120;
-  sheetBackdropEl.classList.toggle('is-keyboard-open', isKeyboardOpen);
 }
 
 function resetSheetViewport() {
   sheetBackdropEl.style.top = '';
   sheetBackdropEl.style.height = '';
-  sheetBackdropEl.classList.remove('is-keyboard-open');
 }
 
 if (window.visualViewport) {
@@ -1349,6 +1338,20 @@ async function handleListClick(e) {
 
   if (action === 'edit') {
     openEditSheet(id);
+    return;
+  }
+
+  if (action === 'toggle-memo') {
+    const nextExpanded = !state.expandedMemoIds.has(id);
+    if (nextExpanded) {
+      state.expandedMemoIds.add(id);
+    } else {
+      state.expandedMemoIds.delete(id);
+    }
+    for (const memoEl of listAreaEl.querySelectorAll(`.item-row[data-id="${CSS.escape(id)}"] .item-memo`)) {
+      memoEl.classList.toggle('is-expanded', nextExpanded);
+      memoEl.setAttribute('aria-expanded', String(nextExpanded));
+    }
     return;
   }
 
