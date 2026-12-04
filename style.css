@@ -75,10 +75,11 @@ button {
 }
 
 .app-header {
+  position: relative;
   max-width: 640px;
   margin: 0 auto;
   height: 48px;
-  padding: 0 16px;
+  padding: 0 48px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -91,6 +92,24 @@ button {
   color: var(--bg);
   letter-spacing: 0.04em;
   line-height: 1;
+}
+
+.header-settings-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bg);
+  border-radius: var(--radius-sm);
+}
+
+.header-settings-btn:active {
+  opacity: 0.7;
 }
 
 .tabs {
@@ -718,6 +737,27 @@ button {
 
 .dialog-reason-field {
   margin-bottom: 12px;
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dialog-note {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sub);
 }
 
 .dialog-actions {

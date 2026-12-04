@@ -20,6 +20,12 @@
       <div class="app-header-bar">
         <div class="app-header">
           <h1 class="app-title">買い物リスト</h1>
+          <button type="button" id="settings-btn" class="header-settings-btn" aria-label="設定">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 .92-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51.92H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
         </div>
       </div>
       <nav class="tabs" role="tablist" aria-label="ジャンル切り替え">
@@ -256,7 +262,7 @@
           type="search"
           id="confirm-reason-input"
           class="text-input text-input-compact"
-          placeholder="却下理由（任意：家にあった等）"
+          placeholder="却下理由（任意）"
           maxlength="80"
           inputmode="text"
           autocomplete="off"
@@ -270,6 +276,30 @@
         <button type="button" id="confirm-reject-btn" class="dialog-btn is-secondary" hidden>却下する</button>
         <button type="button" id="confirm-ok-btn" class="dialog-btn is-primary">削除する</button>
         <button type="button" id="confirm-cancel-btn" class="dialog-btn">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定ダイアログ -->
+  <div id="settings-backdrop" class="dialog-backdrop" hidden>
+    <div id="settings-dialog" class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="dialog-header">
+        <h2 id="settings-title" class="dialog-title">設定</h2>
+        <button type="button" id="settings-close-btn" class="icon-btn" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="field">
+        <span class="field-label">使用するユーザー</span>
+        <p class="dialog-note">設定しておくと、追加時の「追加した人」に自動で選ばれます。</p>
+        <div id="settings-user-group" class="chip-group" role="radiogroup" aria-label="使用するユーザー">
+          <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
+          <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
+          <button type="button" class="chip" data-value="かのん" aria-checked="false" role="radio">かのん</button>
+          <button type="button" class="chip" data-value="るの" aria-checked="false" role="radio">るの</button>
+        </div>
       </div>
     </div>
   </div>

@@ -44,7 +44,8 @@ const PRIORITY_LABELS = {
 const STORAGE_KEYS = {
   cache: 'shopping_list_cache_v1',
   localItems: 'shopping_list_local_items_v1',
-  history: 'shopping_list_name_history_v1'
+  history: 'shopping_list_name_history_v1',
+  userName: 'shopping_list_user_name_v1'
 };
 
 const MAX_HISTORY_ITEMS = 60;
@@ -70,7 +71,7 @@ const state = {
   snackbarDismissTimer: null,
   feedbackTimer: null,
   pendingConfirmAction: null,
-  pendingRejectAction: null,
+  pendingRejectConfig: null, // { itemName, onReject }
   offline: !navigator.onLine,
   firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
   hasEverConnected: false,
@@ -125,6 +126,11 @@ const chipGroups = {
   priority: document.querySelector('.chip-group[data-group="priority"]'),
   addedBy: document.querySelector('.chip-group[data-group="addedBy"]')
 };
+
+const settingsBtn = document.getElementById('settings-btn');
+const settingsBackdropEl = document.getElementById('settings-backdrop');
+const settingsCloseBtn = document.getElementById('settings-close-btn');
+const settingsUserGroupEl = document.getElementById('settings-user-group');
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
@@ -345,6 +351,22 @@ function saveJsonStorage(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // ストレージ容量超過・プライベートモード時は無視
+  }
+}
+
+function getSavedUserName() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.userName) || '';
+  } catch {
+    return '';
+  }
+}
+
+function saveUserName(name) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.userName, name);
+  } catch {
+    // 無視
   }
 }
 
@@ -1000,7 +1022,14 @@ let dragDirection = null; // null | 'horizontal' | 'vertical'
 listAreaEl.addEventListener(
   'touchstart',
   (e) => {
-    if (!sheetBackdropEl.hidden || !confirmBackdropEl.hidden || e.touches.length !== 1) return;
+    if (
+      !sheetBackdropEl.hidden ||
+      !confirmBackdropEl.hidden ||
+      !settingsBackdropEl.hidden ||
+      e.touches.length !== 1
+    ) {
+      return;
+    }
     dragStartX = e.touches[0].clientX;
     dragStartY = e.touches[0].clientY;
     dragStartTime = Date.now();
@@ -1234,7 +1263,7 @@ function resetAddFormFields() {
   currentCompositionKana = '';
   setChipValue('category', 'food');
   setChipValue('priority', 'urgent');
-  setChipValue('addedBy', '');
+  setChipValue('addedBy', getSavedUserName());
   duplicateHintEl.hidden = true;
   hideHistorySuggestions();
 }
@@ -1357,17 +1386,60 @@ sheetContinueBtn.addEventListener('click', () => {
 });
 
 // ==========================================================================
-// 削除・却下確認ダイアログ
+// ユーザー設定ダイアログ
 // ==========================================================================
-function openConfirmDialog(message, onConfirm, onReject = null) {
+function renderSettingsUserSelection(value) {
+  const chips = settingsUserGroupEl.querySelectorAll('.chip');
+  let matched = false;
+  for (const chip of chips) {
+    const isMatch = chip.dataset.value === value;
+    chip.setAttribute('aria-checked', String(isMatch));
+    if (isMatch) matched = true;
+  }
+  if (!matched && chips.length > 0) {
+    chips[0].setAttribute('aria-checked', 'true');
+  }
+}
+
+function openSettingsDialog() {
+  renderSettingsUserSelection(getSavedUserName());
+  settingsBackdropEl.hidden = false;
+}
+
+function closeSettingsDialog() {
+  settingsBackdropEl.hidden = true;
+}
+
+settingsBtn.addEventListener('click', openSettingsDialog);
+settingsCloseBtn.addEventListener('click', closeSettingsDialog);
+
+settingsBackdropEl.addEventListener('click', (e) => {
+  if (e.target === settingsBackdropEl) {
+    closeSettingsDialog();
+  }
+});
+
+settingsUserGroupEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  const value = chip.dataset.value || '';
+  saveUserName(value);
+  renderSettingsUserSelection(value);
+});
+
+// ==========================================================================
+// 削除・却下確認ダイアログ（2段階：操作選択 → 却下時のみ理由入力）
+// ==========================================================================
+function openConfirmDialog(message, onConfirm, rejectConfig = null) {
   confirmMessageEl.textContent = message;
   state.pendingConfirmAction = onConfirm;
-  state.pendingRejectAction = onReject;
+  state.pendingRejectConfig = rejectConfig;
 
-  const hasReject = typeof onReject === 'function';
+  const hasReject = Boolean(rejectConfig && typeof rejectConfig.onReject === 'function');
   confirmRejectBtn.hidden = !hasReject;
-  confirmReasonFieldEl.hidden = !hasReject;
+  confirmReasonFieldEl.hidden = true;
   confirmReasonInputEl.value = '';
+  confirmOkBtn.textContent = '削除する';
   confirmActionsEl.classList.toggle('is-three-way', hasReject);
 
   confirmBackdropEl.hidden = false;
@@ -1376,9 +1448,10 @@ function openConfirmDialog(message, onConfirm, onReject = null) {
 
 function closeConfirmDialog() {
   confirmBackdropEl.hidden = true;
+  confirmReasonFieldEl.hidden = true;
   confirmReasonInputEl.value = '';
   state.pendingConfirmAction = null;
-  state.pendingRejectAction = null;
+  state.pendingRejectConfig = null;
 }
 
 confirmCancelBtn.addEventListener('click', closeConfirmDialog);
@@ -1389,8 +1462,33 @@ confirmBackdropEl.addEventListener('click', (e) => {
   }
 });
 
-confirmRejectBtn.addEventListener('click', async () => {
-  const action = state.pendingRejectAction;
+confirmRejectBtn.addEventListener('click', () => {
+  const rejectConfig = state.pendingRejectConfig;
+  if (!rejectConfig) return;
+
+  // 2段階目：却下理由入力画面へ切り替え
+  confirmMessageEl.textContent = `「${rejectConfig.itemName}」の却下理由を入力してください`;
+  confirmReasonFieldEl.hidden = false;
+  confirmReasonInputEl.value = '';
+  confirmRejectBtn.hidden = true;
+  confirmOkBtn.textContent = '却下を確定';
+  confirmActionsEl.classList.remove('is-three-way');
+
+  state.pendingConfirmAction = (reason) => rejectConfig.onReject(reason);
+  state.pendingRejectConfig = null;
+
+  confirmReasonInputEl.focus();
+});
+
+confirmReasonInputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    confirmOkBtn.click();
+  }
+});
+
+confirmOkBtn.addEventListener('click', async () => {
+  const action = state.pendingConfirmAction;
   const reason = confirmReasonInputEl.value.trim();
   closeConfirmDialog();
   if (action) {
@@ -1398,18 +1496,12 @@ confirmRejectBtn.addEventListener('click', async () => {
   }
 });
 
-confirmOkBtn.addEventListener('click', async () => {
-  const action = state.pendingConfirmAction;
-  closeConfirmDialog();
-  if (action) {
-    await action();
-  }
-});
-
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (!confirmBackdropEl.hidden) {
     closeConfirmDialog();
+  } else if (!settingsBackdropEl.hidden) {
+    closeSettingsDialog();
   } else if (!sheetBackdropEl.hidden) {
     closeSheet();
   }
@@ -1491,7 +1583,10 @@ async function handleListClick(e) {
           updateStatusBanner();
         }
       };
-      openConfirmDialog(`「${backup.name}」をどうしますか？`, onDelete, onReject);
+      openConfirmDialog(`「${backup.name}」の操作を選択してください`, onDelete, {
+        itemName: backup.name,
+        onReject
+      });
     }
   }
 }
