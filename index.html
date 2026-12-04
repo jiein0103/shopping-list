@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#202124">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="買い物リスト">
+  <title>買い物リスト</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- 上部固定ヘッダー・タブ -->
+  <header class="top-bar">
+    <div class="app-header-bar">
+      <div class="app-header">
+        <h1 class="app-title">買い物リスト</h1>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="ジャンル切り替え">
+      <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">日用品</button>
+    </nav>
+    <div id="status-banner" class="status-banner" hidden></div>
+  </header>
+
+  <!-- リスト領域（左右スワイプ対応） -->
+  <main id="list-area" class="list-area">
+    <ul id="active-list" class="item-list" aria-label="未購入リスト"></ul>
+    <p id="empty-message" class="empty-message" hidden>右下の「＋」から追加できます</p>
+
+    <!-- 購入済み折りたたみセクション -->
+    <section id="completed-section" class="completed-section" hidden>
+      <button type="button" id="completed-toggle" class="completed-toggle" aria-expanded="false" aria-controls="completed-panel">
+        <span class="completed-toggle-left">
+          <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="completed-label">購入済み（0件）</span>
+        </span>
+      </button>
+
+      <div id="completed-panel" class="completed-panel" hidden>
+        <ul id="completed-list" class="item-list" aria-label="購入済みリスト"></ul>
+        <div class="completed-actions">
+          <button type="button" id="clear-completed-btn" class="text-btn">購入済みをすべて削除</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 右下「＋」ボタン -->
+  <button type="button" id="add-btn" class="fab" aria-label="項目を追加">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+  </button>
+
+  <!-- 追加・編集ボトムシート -->
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden>
+    <div id="item-sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-header">
+        <h2 id="sheet-title" class="sheet-title">項目を追加</h2>
+        <button type="button" id="sheet-close-btn" class="icon-btn" aria-label="閉じる">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="item-form" class="sheet-form" novalidate>
+        <div class="field">
+          <label for="item-name-input" class="field-label">買うもの</label>
+          <input
+            type="text"
+            id="item-name-input"
+            class="text-input"
+            placeholder="例：牛乳"
+            maxlength="80"
+            autocomplete="off"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <span class="field-label">ジャンル</span>
+          <div class="chip-group" data-group="category" role="radiogroup" aria-label="ジャンル">
+            <button type="button" class="chip" data-value="food" aria-checked="true" role="radio">食品</button>
+            <button type="button" class="chip" data-value="daily" aria-checked="false" role="radio">日用品</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">重要度</span>
+          <div class="chip-group" data-group="priority" role="radiogroup" aria-label="重要度">
+            <button type="button" class="chip chip-urgent" data-value="urgent" aria-checked="true" role="radio">今すぐ必要</button>
+            <button type="button" class="chip" data-value="cheap" aria-checked="false" role="radio">安かったら</button>
+            <button type="button" class="chip" data-value="anytime" aria-checked="false" role="radio">いつでもいい</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">追加した人</span>
+          <div class="chip-group" data-group="addedBy" role="radiogroup" aria-label="追加した人">
+            <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
+            <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
+            <button type="button" class="chip" data-value="かのん" aria-checked="false" role="radio">かのん</button>
+            <button type="button" class="chip" data-value="るの" aria-checked="false" role="radio">るの</button>
+          </div>
+        </div>
+
+        <div class="sheet-footer">
+          <button type="submit" id="sheet-submit-btn" class="primary-btn">追加</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 誤削除防止スナックバー -->
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite" hidden>
+    <span id="snackbar-text" class="snackbar-text"></span>
+    <button type="button" id="snackbar-undo-btn" class="snackbar-undo-btn">元に戻す</button>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
