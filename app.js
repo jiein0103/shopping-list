@@ -62,11 +62,7 @@ const state = {
     food: false,
     daily: false
   },
-  rejectedOpen: {
-    all: false,
-    food: false,
-    daily: false
-  },
+  rejectedOpen: false,
   editingId: null,
   expandedMemoIds: new Set(),
   lastDeleted: null, // { [id]: itemData }
@@ -74,7 +70,6 @@ const state = {
   snackbarDismissTimer: null,
   feedbackTimer: null,
   pendingConfirmAction: null,
-  pendingRejectConfig: null, // { itemName, onReject }
   offline: !navigator.onLine,
   firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
   hasEverConnected: false,
@@ -143,8 +138,6 @@ const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
 const confirmReasonFieldEl = document.getElementById('confirm-reason-field');
 const confirmReasonInputEl = document.getElementById('confirm-reason-input');
-const confirmActionsEl = document.getElementById('confirm-actions');
-const confirmRejectBtn = document.getElementById('confirm-reject-btn');
 const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
 const confirmOkBtn = document.getElementById('confirm-ok-btn');
 
@@ -798,15 +791,28 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
       : 'item-row';
   li.dataset.id = item.id;
 
-  // 1. 左端: 要求タブは「承諾」ボタン、通常タブは丸チェックボタン
+  // 1. 左端: 要求タブは「承諾」「却下」ボタン、通常タブは丸チェックボタン
   if (isRequest) {
+    const actionsDiv = document.createElement('div');
+    actionsDiv.className = 'request-actions';
+
     const approveBtn = document.createElement('button');
     approveBtn.type = 'button';
     approveBtn.className = 'approve-btn';
     approveBtn.dataset.action = 'approve';
     approveBtn.setAttribute('aria-label', `${item.name}を承諾してリストに追加`);
     approveBtn.textContent = '承諾';
-    li.appendChild(approveBtn);
+    actionsDiv.appendChild(approveBtn);
+
+    const rejectBtn = document.createElement('button');
+    rejectBtn.type = 'button';
+    rejectBtn.className = 'reject-btn';
+    rejectBtn.dataset.action = 'reject';
+    rejectBtn.setAttribute('aria-label', `${item.name}を却下`);
+    rejectBtn.textContent = '却下';
+    actionsDiv.appendChild(rejectBtn);
+
+    li.appendChild(actionsDiv);
   } else {
     const checkBtn = document.createElement('button');
     checkBtn.type = 'button';
@@ -928,7 +934,7 @@ function getAllNormalizedItems() {
 function renderPane(tabName, allItems) {
   const els = paneEls[tabName];
 
-  // 「要求」タブ（通常モードのみ表示）
+  // 「要求」タブ（通常モードのみ表示：要求リスト + 却下済みセクション）
   if (tabName === 'requests') {
     const requestItems = allItems
       .filter((item) => item.pending && !item.rejected && !item.checked)
@@ -938,12 +944,37 @@ function renderPane(tabName, allItems) {
         return b.createdAt - a.createdAt;
       });
 
+    const rejectedItems = allItems
+      .filter((item) => item.rejected)
+      .sort((a, b) => b.createdAt - a.createdAt);
+
     const frag = document.createDocumentFragment();
     for (const item of requestItems) {
       frag.appendChild(createItemRowElement(item, { showCategory: true, isRequest: true }));
     }
     els.activeList.replaceChildren(frag);
     els.emptyMessage.hidden = requestItems.length > 0;
+
+    if (rejectedItems.length === 0) {
+      els.rejectedSection.hidden = true;
+      els.rejectedList.replaceChildren();
+    } else {
+      els.rejectedSection.hidden = false;
+      els.rejectedLabel.textContent = `却下済み（${rejectedItems.length}件）`;
+      els.rejectedToggle.setAttribute('aria-expanded', String(state.rejectedOpen));
+      els.rejectedPanel.hidden = !state.rejectedOpen;
+
+      if (state.rejectedOpen) {
+        const rejectedFrag = document.createDocumentFragment();
+        for (const item of rejectedItems) {
+          rejectedFrag.appendChild(createItemRowElement(item, { showCategory: true }));
+        }
+        els.rejectedList.replaceChildren(rejectedFrag);
+      } else {
+        els.rejectedList.replaceChildren();
+      }
+    }
+
     return requestItems.length;
   }
 
@@ -966,10 +997,6 @@ function renderPane(tabName, allItems) {
 
   const completedItems = filtered
     .filter((item) => item.checked && !item.rejected)
-    .sort((a, b) => b.createdAt - a.createdAt);
-
-  const rejectedItems = filtered
-    .filter((item) => item.rejected)
     .sort((a, b) => b.createdAt - a.createdAt);
 
   const showCategory = tabName === 'all';
@@ -1001,28 +1028,6 @@ function renderPane(tabName, allItems) {
       els.completedList.replaceChildren(completedFrag);
     } else {
       els.completedList.replaceChildren();
-    }
-  }
-
-  // 却下済みセクション描画（シンプルモード時は非表示）
-  const isRejectedOpen = Boolean(state.rejectedOpen[tabName]);
-  if (state.simpleMode || rejectedItems.length === 0) {
-    els.rejectedSection.hidden = true;
-    els.rejectedList.replaceChildren();
-  } else {
-    els.rejectedSection.hidden = false;
-    els.rejectedLabel.textContent = `却下済み（${rejectedItems.length}件）`;
-    els.rejectedToggle.setAttribute('aria-expanded', String(isRejectedOpen));
-    els.rejectedPanel.hidden = !isRejectedOpen;
-
-    if (isRejectedOpen) {
-      const rejectedFrag = document.createDocumentFragment();
-      for (const item of rejectedItems) {
-        rejectedFrag.appendChild(createItemRowElement(item, { showCategory }));
-      }
-      els.rejectedList.replaceChildren(rejectedFrag);
-    } else {
-      els.rejectedList.replaceChildren();
     }
   }
 
@@ -1559,22 +1564,28 @@ settingsSimpleGroupEl.addEventListener('click', (e) => {
 });
 
 // ==========================================================================
-// 削除・却下確認ダイアログ（2段階：操作選択 → 却下時のみ理由入力）
+// 削除確認・却下理由ダイアログ
 // ==========================================================================
-function openConfirmDialog(message, onConfirm, rejectConfig = null) {
+function openConfirmDialog(message, onConfirm) {
   confirmMessageEl.textContent = message;
-  state.pendingConfirmAction = onConfirm;
-  state.pendingRejectConfig = rejectConfig;
-
-  const hasReject = Boolean(rejectConfig && typeof rejectConfig.onReject === 'function');
-  confirmRejectBtn.hidden = !hasReject;
   confirmReasonFieldEl.hidden = true;
   confirmReasonInputEl.value = '';
   confirmOkBtn.textContent = '削除する';
-  confirmActionsEl.classList.toggle('is-three-way', hasReject);
+  state.pendingConfirmAction = onConfirm;
 
   confirmBackdropEl.hidden = false;
-  (hasReject ? confirmRejectBtn : confirmOkBtn).focus();
+  confirmOkBtn.focus();
+}
+
+function openRejectDialog(itemName, onReject) {
+  confirmMessageEl.textContent = `「${itemName}」の却下理由を入力してください`;
+  confirmReasonFieldEl.hidden = false;
+  confirmReasonInputEl.value = '';
+  confirmOkBtn.textContent = '却下を確定';
+  state.pendingConfirmAction = onReject;
+
+  confirmBackdropEl.hidden = false;
+  confirmReasonInputEl.focus();
 }
 
 function closeConfirmDialog() {
@@ -1582,7 +1593,6 @@ function closeConfirmDialog() {
   confirmReasonFieldEl.hidden = true;
   confirmReasonInputEl.value = '';
   state.pendingConfirmAction = null;
-  state.pendingRejectConfig = null;
 }
 
 confirmCancelBtn.addEventListener('click', closeConfirmDialog);
@@ -1591,24 +1601,6 @@ confirmBackdropEl.addEventListener('click', (e) => {
   if (e.target === confirmBackdropEl) {
     closeConfirmDialog();
   }
-});
-
-confirmRejectBtn.addEventListener('click', () => {
-  const rejectConfig = state.pendingRejectConfig;
-  if (!rejectConfig) return;
-
-  // 2段階目：却下理由入力画面へ切り替え
-  confirmMessageEl.textContent = `「${rejectConfig.itemName}」の却下理由を入力してください`;
-  confirmReasonFieldEl.hidden = false;
-  confirmReasonInputEl.value = '';
-  confirmRejectBtn.hidden = true;
-  confirmOkBtn.textContent = '却下を確定';
-  confirmActionsEl.classList.remove('is-three-way');
-
-  state.pendingConfirmAction = (reason) => rejectConfig.onReject(reason);
-  state.pendingRejectConfig = null;
-
-  confirmReasonInputEl.focus();
 });
 
 confirmReasonInputEl.addEventListener('keydown', (e) => {
@@ -1665,13 +1657,33 @@ async function handleListClick(e) {
     return;
   }
 
+  if (action === 'reject') {
+    const backup = toPlainItemData(normalizeItem(id, raw));
+    openRejectDialog(backup.name, async (reason) => {
+      try {
+        await store.update(id, {
+          rejected: true,
+          checked: false,
+          pending: false,
+          rejectReason: reason || ''
+        });
+        showUndoSnackbar(`「${backup.name}」を却下済みに移動しました`, { [id]: backup });
+      } catch {
+        state.dbError = '更新に失敗しました。通信状況を確認してください。';
+        updateStatusBanner();
+      }
+    });
+    return;
+  }
+
   if (action === 'toggle') {
     try {
       if (raw.rejected) {
+        const hasPerson = typeof raw.addedBy === 'string' && raw.addedBy.trim().length > 0;
         await store.update(id, {
           rejected: false,
           checked: false,
-          pending: false,
+          pending: hasPerson,
           rejectReason: ''
         });
       } else {
@@ -1705,7 +1717,7 @@ async function handleListClick(e) {
 
   if (action === 'delete') {
     const backup = toPlainItemData(normalizeItem(id, raw));
-    const onDelete = async () => {
+    openConfirmDialog(`「${backup.name}」を削除しますか？`, async () => {
       try {
         await store.removeOne(id);
         showUndoSnackbar(`「${backup.name}」を削除しました`, { [id]: backup });
@@ -1713,32 +1725,7 @@ async function handleListClick(e) {
         state.dbError = '削除に失敗しました。通信状況を確認してください。';
         updateStatusBanner();
       }
-    };
-
-    if (state.simpleMode) {
-      openConfirmDialog(`「${backup.name}」を削除しますか？`, onDelete);
-    } else if (backup.rejected) {
-      openConfirmDialog(`「${backup.name}」を完全に削除しますか？`, onDelete);
-    } else {
-      const onReject = async (reason) => {
-        try {
-          await store.update(id, {
-            rejected: true,
-            checked: false,
-            pending: false,
-            rejectReason: reason || ''
-          });
-          showUndoSnackbar(`「${backup.name}」を却下済みに移動しました`, { [id]: backup });
-        } catch {
-          state.dbError = '更新に失敗しました。通信状況を確認してください。';
-          updateStatusBanner();
-        }
-      };
-      openConfirmDialog(`「${backup.name}」の操作を選択してください`, onDelete, {
-        itemName: backup.name,
-        onReject
-      });
-    }
+    });
   }
 }
 
@@ -1763,7 +1750,7 @@ for (const tabName of ALL_TABS) {
 
   if (els.rejectedToggle) {
     els.rejectedToggle.addEventListener('click', () => {
-      state.rejectedOpen[tabName] = !state.rejectedOpen[tabName];
+      state.rejectedOpen = !state.rejectedOpen;
       render();
     });
   }
@@ -1801,10 +1788,7 @@ for (const tabName of ALL_TABS) {
 
   if (els.clearRejectedBtn) {
     els.clearRejectedBtn.addEventListener('click', () => {
-      const scoped = getAllNormalizedItems().filter((item) => !item.pending);
-      const targetRejected = (
-        tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName)
-      ).filter((item) => item.rejected);
+      const targetRejected = getAllNormalizedItems().filter((item) => item.rejected);
 
       if (targetRejected.length === 0) return;
 

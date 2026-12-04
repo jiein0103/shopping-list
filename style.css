@@ -251,17 +251,23 @@ button {
   color: var(--sub);
 }
 
-/* 要求タブ用: 承諾ボタン */
-.approve-btn {
-  height: 30px;
-  padding: 0 10px;
+/* 要求タブ用: 承諾・却下ボタン（縦2段でコンパクトに配置） */
+.request-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin-left: 4px;
   margin-right: 2px;
   flex-shrink: 0;
-  font-size: 12px;
+}
+
+.approve-btn,
+.reject-btn {
+  min-width: 48px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--bg);
-  background-color: var(--text);
   border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
@@ -269,8 +275,24 @@ button {
   white-space: nowrap;
 }
 
+.approve-btn {
+  color: var(--bg);
+  background-color: var(--text);
+}
+
 .approve-btn:active {
   opacity: 0.85;
+}
+
+.reject-btn {
+  color: var(--sub);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  font-weight: 500;
+}
+
+.reject-btn:active {
+  background-color: var(--surface-subtle);
 }
 
 /* 中央左: 品名 + 鉛筆アイコン + (すべてタブ時のジャンル) */
@@ -816,15 +838,6 @@ button {
   gap: 8px;
 }
 
-.dialog-actions.is-three-way {
-  flex-direction: column;
-}
-
-.dialog-actions.is-three-way .dialog-btn {
-  width: 100%;
-  height: 40px;
-}
-
 .dialog-btn {
   min-width: 84px;
   height: 38px;
@@ -839,12 +852,6 @@ button {
 
 .dialog-btn:active {
   background-color: var(--surface-subtle);
-}
-
-.dialog-btn.is-secondary {
-  color: var(--text);
-  border-color: var(--text);
-  font-weight: 600;
 }
 
 .dialog-btn.is-primary {
