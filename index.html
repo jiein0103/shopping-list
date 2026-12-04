@@ -14,45 +14,91 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <!-- 上部固定ヘッダー・タブ -->
-  <header class="top-bar">
-    <div class="app-header-bar">
-      <div class="app-header">
-        <h1 class="app-title">買い物リスト</h1>
-      </div>
-    </div>
-    <nav class="tabs" role="tablist" aria-label="ジャンル切り替え">
-      <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
-      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
-      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">日用品</button>
-    </nav>
-    <div id="status-banner" class="status-banner" hidden></div>
-  </header>
-
-  <!-- リスト領域（左右スワイプ対応） -->
-  <main id="list-area" class="list-area">
-    <ul id="active-list" class="item-list" aria-label="未購入リスト"></ul>
-    <p id="empty-message" class="empty-message" hidden>右下の「＋」から追加できます</p>
-
-    <!-- 購入済み折りたたみセクション -->
-    <section id="completed-section" class="completed-section" hidden>
-      <button type="button" id="completed-toggle" class="completed-toggle" aria-expanded="false" aria-controls="completed-panel">
-        <span class="completed-toggle-left">
-          <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span id="completed-label">購入済み（0件）</span>
-        </span>
-      </button>
-
-      <div id="completed-panel" class="completed-panel" hidden>
-        <ul id="completed-list" class="item-list" aria-label="購入済みリスト"></ul>
-        <div class="completed-actions">
-          <button type="button" id="clear-completed-btn" class="text-btn">購入済みをすべて削除</button>
+  <div class="app-shell">
+    <!-- 上部固定ヘッダー・タブ -->
+    <header class="top-bar">
+      <div class="app-header-bar">
+        <div class="app-header">
+          <h1 class="app-title">買い物リスト</h1>
         </div>
       </div>
-    </section>
-  </main>
+      <nav class="tabs" role="tablist" aria-label="ジャンル切り替え">
+        <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">日用品</button>
+        <span id="tab-indicator" class="tab-indicator" aria-hidden="true"></span>
+      </nav>
+      <div id="status-banner" class="status-banner" hidden></div>
+    </header>
+
+    <!-- リスト領域（3ペイン横スライド対応） -->
+    <main id="list-area" class="list-viewport">
+      <div id="tab-track" class="tab-track">
+        <section class="tab-pane" data-pane="all" aria-label="すべて">
+          <ul class="item-list active-list" aria-label="未購入リスト"></ul>
+          <p class="empty-message" hidden>右下の「＋」から追加できます</p>
+          <div class="completed-section" hidden>
+            <button type="button" class="completed-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="completed-label">購入済み（0件）</span>
+              </span>
+            </button>
+            <div class="completed-panel" hidden>
+              <ul class="item-list completed-list" aria-label="購入済みリスト"></ul>
+              <div class="completed-actions">
+                <button type="button" class="text-btn clear-completed-btn">購入済みをすべて削除</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="food" aria-label="食品">
+          <ul class="item-list active-list" aria-label="未購入リスト"></ul>
+          <p class="empty-message" hidden>右下の「＋」から追加できます</p>
+          <div class="completed-section" hidden>
+            <button type="button" class="completed-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="completed-label">購入済み（0件）</span>
+              </span>
+            </button>
+            <div class="completed-panel" hidden>
+              <ul class="item-list completed-list" aria-label="購入済みリスト"></ul>
+              <div class="completed-actions">
+                <button type="button" class="text-btn clear-completed-btn">購入済みをすべて削除</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-pane="daily" aria-label="日用品">
+          <ul class="item-list active-list" aria-label="未購入リスト"></ul>
+          <p class="empty-message" hidden>右下の「＋」から追加できます</p>
+          <div class="completed-section" hidden>
+            <button type="button" class="completed-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="completed-label">購入済み（0件）</span>
+              </span>
+            </button>
+            <div class="completed-panel" hidden>
+              <ul class="item-list completed-list" aria-label="購入済みリスト"></ul>
+              <div class="completed-actions">
+                <button type="button" class="text-btn clear-completed-btn">購入済みをすべて削除</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
 
   <!-- 右下「＋」ボタン -->
   <button type="button" id="add-btn" class="fab" aria-label="項目を追加">
@@ -81,10 +127,14 @@
             id="item-name-input"
             class="text-input"
             placeholder="例：牛乳"
+            list="item-history-list"
             maxlength="80"
             autocomplete="off"
             required
           >
+          <datalist id="item-history-list"></datalist>
+          <p id="duplicate-hint" class="duplicate-hint" hidden>※すでに未購入リストにあります</p>
+          <p id="sheet-feedback" class="sheet-feedback" hidden></p>
         </div>
 
         <div class="field">
@@ -115,9 +165,21 @@
         </div>
 
         <div class="sheet-footer">
+          <button type="button" id="sheet-continue-btn" class="secondary-btn">続けて追加</button>
           <button type="submit" id="sheet-submit-btn" class="primary-btn">追加</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 削除確認ダイアログ -->
+  <div id="confirm-backdrop" class="dialog-backdrop" hidden>
+    <div id="confirm-dialog" class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message">
+      <p id="confirm-message" class="dialog-message"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel-btn" class="dialog-btn">キャンセル</button>
+        <button type="button" id="confirm-ok-btn" class="dialog-btn is-primary">削除する</button>
+      </div>
     </div>
   </div>
 

@@ -21,6 +21,11 @@ const FIREBASE_DB_CDN = 'https://www.gstatic.com/firebasejs/10.14.1/firebase-dat
 // 定数・状態管理
 // ==========================================================================
 const TABS = ['all', 'food', 'daily'];
+const TAB_LABELS = {
+  all: 'すべて',
+  food: '食品',
+  daily: '日用品'
+};
 const CATEGORY_LABELS = {
   food: '食品',
   daily: '日用品'
@@ -33,34 +38,56 @@ const PRIORITY_ORDER = {
 
 const STORAGE_KEYS = {
   cache: 'shopping_list_cache_v1',
-  localItems: 'shopping_list_local_items_v1'
+  localItems: 'shopping_list_local_items_v1',
+  history: 'shopping_list_name_history_v1'
 };
 
+const MAX_HISTORY_ITEMS = 60;
 const UNDO_DURATION_MS = 4500;
 
 const state = {
   items: {}, // { [id]: { name, category, priority, addedBy, checked, createdAt } }
   activeTab: 'all',
-  completedOpen: false,
+  completedOpen: {
+    all: false,
+    food: false,
+    daily: false
+  },
   editingId: null,
   lastDeleted: null, // { [id]: itemData }
-  snackbarTimer: null
+  snackbarTimer: null,
+  feedbackTimer: null,
+  pendingConfirmAction: null,
+  offline: !navigator.onLine,
+  firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
+  hasEverConnected: false,
+  dbError: null
 };
 
 // ==========================================================================
 // DOM 要素の取得
 // ==========================================================================
 const tabButtons = Array.from(document.querySelectorAll('.tab'));
+const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
 const listAreaEl = document.getElementById('list-area');
-const activeListEl = document.getElementById('active-list');
-const emptyMessageEl = document.getElementById('empty-message');
-const completedSectionEl = document.getElementById('completed-section');
-const completedToggleEl = document.getElementById('completed-toggle');
-const completedLabelEl = document.getElementById('completed-label');
-const completedPanelEl = document.getElementById('completed-panel');
-const completedListEl = document.getElementById('completed-list');
-const clearCompletedBtn = document.getElementById('clear-completed-btn');
+const tabTrackEl = document.getElementById('tab-track');
+
+const paneEls = {};
+for (const tabName of TABS) {
+  const pane = document.querySelector(`.tab-pane[data-pane="${tabName}"]`);
+  paneEls[tabName] = {
+    pane,
+    activeList: pane.querySelector('.active-list'),
+    emptyMessage: pane.querySelector('.empty-message'),
+    completedSection: pane.querySelector('.completed-section'),
+    completedToggle: pane.querySelector('.completed-toggle'),
+    completedLabel: pane.querySelector('.completed-label'),
+    completedPanel: pane.querySelector('.completed-panel'),
+    completedList: pane.querySelector('.completed-list'),
+    clearCompletedBtn: pane.querySelector('.clear-completed-btn')
+  };
+}
 
 const addBtn = document.getElementById('add-btn');
 const sheetBackdropEl = document.getElementById('sheet-backdrop');
@@ -68,12 +95,21 @@ const sheetTitleEl = document.getElementById('sheet-title');
 const sheetCloseBtn = document.getElementById('sheet-close-btn');
 const itemFormEl = document.getElementById('item-form');
 const itemNameInputEl = document.getElementById('item-name-input');
+const itemHistoryListEl = document.getElementById('item-history-list');
+const duplicateHintEl = document.getElementById('duplicate-hint');
+const sheetFeedbackEl = document.getElementById('sheet-feedback');
+const sheetContinueBtn = document.getElementById('sheet-continue-btn');
 const sheetSubmitBtn = document.getElementById('sheet-submit-btn');
 const chipGroups = {
   category: document.querySelector('.chip-group[data-group="category"]'),
   priority: document.querySelector('.chip-group[data-group="priority"]'),
   addedBy: document.querySelector('.chip-group[data-group="addedBy"]')
 };
+
+const confirmBackdropEl = document.getElementById('confirm-backdrop');
+const confirmMessageEl = document.getElementById('confirm-message');
+const confirmCancelBtn = document.getElementById('confirm-cancel-btn');
+const confirmOkBtn = document.getElementById('confirm-ok-btn');
 
 const snackbarEl = document.getElementById('snackbar');
 const snackbarTextEl = document.getElementById('snackbar-text');
@@ -141,22 +177,41 @@ function createStore() {
         }
 
         getFirebaseContext()
-          .then(({ itemsRef, dbMod }) => {
+          .then(({ db, itemsRef, dbMod }) => {
+            // Firebase 接続状態の監視（電波が切れたときにオフライン表示）
+            const connectedRef = dbMod.ref(db, '.info/connected');
+            dbMod.onValue(connectedRef, (snap) => {
+              const isConnected = Boolean(snap.val());
+              if (isConnected) {
+                state.hasEverConnected = true;
+                state.firebaseConnected = true;
+                state.dbError = null;
+              } else if (state.hasEverConnected || !navigator.onLine) {
+                state.firebaseConnected = false;
+              }
+              updateStatusBanner();
+            });
+
             dbMod.onValue(
               itemsRef,
               (snapshot) => {
                 const data = snapshot.val() || {};
                 saveJsonStorage(STORAGE_KEYS.cache, data);
-                hideStatusBanner();
+                state.dbError = null;
+                updateStatusBanner();
                 onData(data);
               },
               () => {
-                showStatusBanner('データベースに接続できません。接続状態や設定を確認してください。');
+                state.dbError = 'データベースに接続できません。接続状態や設定を確認してください。';
+                updateStatusBanner();
               }
             );
           })
           .catch(() => {
-            showStatusBanner('オフラインまたは接続エラーのため、キャッシュを表示しています。');
+            if (navigator.onLine) {
+              state.dbError = '接続エラーのため、キャッシュを表示しています。';
+            }
+            updateStatusBanner();
           });
       },
       async add(itemData) {
@@ -204,7 +259,7 @@ function createStore() {
   return {
     subscribe(onData) {
       localListener = onData;
-      showStatusBanner('Firebase未設定のためこの端末のみに保存中（app.js の firebaseConfig を設定してください）');
+      updateStatusBanner();
       const saved = loadJsonStorage(STORAGE_KEYS.localItems) || {};
       onData(saved);
     },
@@ -240,7 +295,7 @@ function createStore() {
 const store = createStore();
 
 // ==========================================================================
-// ユーティリティ
+// ユーティリティ・ステータス表示・入力候補履歴
 // ==========================================================================
 function loadJsonStorage(key) {
   try {
@@ -259,13 +314,80 @@ function saveJsonStorage(key, value) {
   }
 }
 
-function showStatusBanner(message) {
-  statusBannerEl.textContent = message;
-  statusBannerEl.hidden = false;
+function updateStatusBanner() {
+  if (!useFirebase) {
+    statusBannerEl.textContent = state.offline
+      ? 'オフライン中（Firebase未設定のためこの端末のみに保存されます）'
+      : 'Firebase未設定のためこの端末のみに保存中（app.js の firebaseConfig を設定してください）';
+    statusBannerEl.hidden = false;
+    return;
+  }
+
+  if (state.offline || state.firebaseConnected === false) {
+    statusBannerEl.textContent = 'オフライン中（電波が戻ると自動同期されます）';
+    statusBannerEl.hidden = false;
+    return;
+  }
+
+  if (state.dbError) {
+    statusBannerEl.textContent = state.dbError;
+    statusBannerEl.hidden = false;
+    return;
+  }
+
+  statusBannerEl.hidden = true;
 }
 
-function hideStatusBanner() {
-  statusBannerEl.hidden = true;
+window.addEventListener('online', () => {
+  state.offline = false;
+  updateStatusBanner();
+});
+
+window.addEventListener('offline', () => {
+  state.offline = true;
+  updateStatusBanner();
+});
+
+function normalizeNameForCompare(name) {
+  return String(name || '')
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '');
+}
+
+function getHistoryList() {
+  const saved = loadJsonStorage(STORAGE_KEYS.history);
+  return Array.isArray(saved) ? saved.filter((v) => typeof v === 'string' && v.trim()) : [];
+}
+
+function renderHistoryDatalist(names) {
+  const frag = document.createDocumentFragment();
+  for (const name of names) {
+    const option = document.createElement('option');
+    option.value = name;
+    frag.appendChild(option);
+  }
+  itemHistoryListEl.replaceChildren(frag);
+}
+
+function recordNameHistory(newNames) {
+  const incoming = Array.isArray(newNames) ? newNames : [newNames];
+  const merged = [];
+  const seen = new Set();
+
+  for (const raw of [...incoming, ...getHistoryList()]) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed) continue;
+    const key = normalizeNameForCompare(trimmed);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(trimmed);
+    if (merged.length >= MAX_HISTORY_ITEMS) break;
+  }
+
+  saveJsonStorage(STORAGE_KEYS.history, merged);
+  renderHistoryDatalist(merged);
 }
 
 function normalizeItem(id, raw) {
@@ -297,9 +419,9 @@ function toPlainItemData(item) {
 }
 
 // ==========================================================================
-// 描画ロジック
+// 描画ロジック（3ペイン一括更新 + タブ未購入件数表示）
 // ==========================================================================
-function createItemRowElement(item) {
+function createItemRowElement(item, showCategory) {
   const li = document.createElement('li');
   li.className = item.checked ? 'item-row is-checked' : 'item-row';
   li.dataset.id = item.id;
@@ -344,7 +466,7 @@ function createItemRowElement(item) {
 
   mainDiv.appendChild(nameRow);
 
-  if (state.activeTab === 'all') {
+  if (showCategory) {
     const categorySpan = document.createElement('span');
     categorySpan.className = 'item-category';
     categorySpan.textContent = CATEGORY_LABELS[item.category];
@@ -391,19 +513,16 @@ function createItemRowElement(item) {
   return li;
 }
 
-function getFilteredItems() {
-  const all = Object.entries(state.items)
+function getAllNormalizedItems() {
+  return Object.entries(state.items)
     .filter(([, raw]) => raw && typeof raw === 'object')
     .map(([id, raw]) => normalizeItem(id, raw));
-
-  if (state.activeTab === 'all') {
-    return all;
-  }
-  return all.filter((item) => item.category === state.activeTab);
 }
 
-function render() {
-  const filtered = getFilteredItems();
+function renderPane(tabName, allItems) {
+  const els = paneEls[tabName];
+  const filtered =
+    tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName);
 
   const activeItems = filtered
     .filter((item) => !item.checked)
@@ -417,41 +536,73 @@ function render() {
     .filter((item) => item.checked)
     .sort((a, b) => b.createdAt - a.createdAt);
 
+  const showCategory = tabName === 'all';
+
   // 未購入リスト描画
   const activeFrag = document.createDocumentFragment();
   for (const item of activeItems) {
-    activeFrag.appendChild(createItemRowElement(item));
+    activeFrag.appendChild(createItemRowElement(item, showCategory));
   }
-  activeListEl.replaceChildren(activeFrag);
-  emptyMessageEl.hidden = activeItems.length > 0;
+  els.activeList.replaceChildren(activeFrag);
+  els.emptyMessage.hidden = activeItems.length > 0;
 
   // 購入済みセクション描画
+  const isOpen = Boolean(state.completedOpen[tabName]);
   if (completedItems.length === 0) {
-    completedSectionEl.hidden = true;
-    completedListEl.replaceChildren();
+    els.completedSection.hidden = true;
+    els.completedList.replaceChildren();
   } else {
-    completedSectionEl.hidden = false;
-    completedLabelEl.textContent = `購入済み（${completedItems.length}件）`;
-    completedToggleEl.setAttribute('aria-expanded', String(state.completedOpen));
-    completedPanelEl.hidden = !state.completedOpen;
+    els.completedSection.hidden = false;
+    els.completedLabel.textContent = `購入済み（${completedItems.length}件）`;
+    els.completedToggle.setAttribute('aria-expanded', String(isOpen));
+    els.completedPanel.hidden = !isOpen;
 
-    if (state.completedOpen) {
+    if (isOpen) {
       const completedFrag = document.createDocumentFragment();
       for (const item of completedItems) {
-        completedFrag.appendChild(createItemRowElement(item));
+        completedFrag.appendChild(createItemRowElement(item, showCategory));
       }
-      completedListEl.replaceChildren(completedFrag);
+      els.completedList.replaceChildren(completedFrag);
     } else {
-      completedListEl.replaceChildren();
+      els.completedList.replaceChildren();
     }
+  }
+
+  return activeItems.length;
+}
+
+function render() {
+  const allItems = getAllNormalizedItems();
+
+  for (const tabName of TABS) {
+    const activeCount = renderPane(tabName, allItems);
+    const tabBtn = tabButtons.find((btn) => btn.dataset.tab === tabName);
+    if (tabBtn) {
+      tabBtn.textContent =
+        activeCount > 0 ? `${TAB_LABELS[tabName]} (${activeCount})` : TAB_LABELS[tabName];
+    }
+  }
+
+  // シートを開いている間に他端末で変更があった場合も重複判定を最新化
+  if (!sheetBackdropEl.hidden) {
+    updateDuplicateHint();
   }
 }
 
 // ==========================================================================
-// タブ切り替え & 左右スワイプ
+// タブ切り替え & 滑らか横スライド（GPU transform）
 // ==========================================================================
-function setActiveTab(tabName) {
-  if (!TABS.includes(tabName) || state.activeTab === tabName) return;
+function applyTabPosition(index, animate) {
+  tabTrackEl.classList.toggle('is-animating', animate);
+  tabIndicatorEl.classList.toggle('is-animating', animate);
+  tabTrackEl.style.transform = `translate3d(${-index * 100}%, 0, 0)`;
+  tabIndicatorEl.style.transform = `translate3d(${index * 100}%, 0, 0)`;
+}
+
+function setActiveTab(tabName, animate = true) {
+  const nextIndex = TABS.indexOf(tabName);
+  if (nextIndex === -1) return;
+
   state.activeTab = tabName;
 
   for (const btn of tabButtons) {
@@ -459,56 +610,106 @@ function setActiveTab(tabName) {
     btn.classList.toggle('is-active', isSelected);
     btn.setAttribute('aria-selected', String(isSelected));
   }
-  render();
+
+  applyTabPosition(nextIndex, animate);
 }
 
 for (const btn of tabButtons) {
   btn.addEventListener('click', () => {
-    setActiveTab(btn.dataset.tab);
+    setActiveTab(btn.dataset.tab, true);
   });
 }
 
-let swipeStartX = 0;
-let swipeStartY = 0;
-let swipeStartTime = 0;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragStartTime = 0;
+let dragLastDx = 0;
+let dragDirection = null; // null | 'horizontal' | 'vertical'
 
 listAreaEl.addEventListener(
   'touchstart',
   (e) => {
-    if (!sheetBackdropEl.hidden || e.touches.length !== 1) return;
-    swipeStartX = e.touches[0].clientX;
-    swipeStartY = e.touches[0].clientY;
-    swipeStartTime = Date.now();
+    if (!sheetBackdropEl.hidden || !confirmBackdropEl.hidden || e.touches.length !== 1) return;
+    dragStartX = e.touches[0].clientX;
+    dragStartY = e.touches[0].clientY;
+    dragStartTime = Date.now();
+    dragLastDx = 0;
+    dragDirection = null;
   },
   { passive: true }
 );
 
 listAreaEl.addEventListener(
-  'touchend',
+  'touchmove',
   (e) => {
-    if (!sheetBackdropEl.hidden || swipeStartTime === 0 || e.changedTouches.length !== 1) return;
+    if (dragStartTime === 0 || e.touches.length !== 1) return;
 
-    const dx = e.changedTouches[0].clientX - swipeStartX;
-    const dy = e.changedTouches[0].clientY - swipeStartY;
-    const elapsed = Date.now() - swipeStartTime;
-    swipeStartTime = 0;
+    const dx = e.touches[0].clientX - dragStartX;
+    const dy = e.touches[0].clientY - dragStartY;
 
-    if (elapsed > 600) return;
-    if (Math.abs(dx) < 48) return;
-    if (Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+    if (dragDirection === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      dragDirection = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'horizontal' : 'vertical';
+    }
+
+    if (dragDirection !== 'horizontal') return;
+
+    // 横スライド中は縦スクロールを止めて滑らかに指へ追従
+    e.preventDefault();
+    dragLastDx = dx;
 
     const currentIndex = TABS.indexOf(state.activeTab);
-    if (dx < 0 && currentIndex < TABS.length - 1) {
-      setActiveTab(TABS[currentIndex + 1]);
-    } else if (dx > 0 && currentIndex > 0) {
-      setActiveTab(TABS[currentIndex - 1]);
-    }
+    const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
+
+    // 端のタブで外側へ引っ張ったときは抵抗感を付ける
+    const isAtEdge =
+      (currentIndex === 0 && dx > 0) ||
+      (currentIndex === TABS.length - 1 && dx < 0);
+    const effectiveDx = isAtEdge ? dx * 0.25 : dx;
+
+    tabTrackEl.classList.remove('is-animating');
+    tabIndicatorEl.classList.remove('is-animating');
+    tabTrackEl.style.transform = `translate3d(${-currentIndex * paneWidth + effectiveDx}px, 0, 0)`;
+
+    const rawIndicator = (currentIndex - effectiveDx / paneWidth) * 100;
+    const clampedIndicator = Math.max(0, Math.min((TABS.length - 1) * 100, rawIndicator));
+    tabIndicatorEl.style.transform = `translate3d(${clampedIndicator}%, 0, 0)`;
   },
-  { passive: true }
+  { passive: false }
 );
 
+function finishSwipe() {
+  if (dragStartTime === 0) return;
+  const wasHorizontal = dragDirection === 'horizontal';
+  const dx = dragLastDx;
+  const elapsed = Date.now() - dragStartTime;
+
+  dragStartTime = 0;
+  dragDirection = null;
+  dragLastDx = 0;
+
+  if (!wasHorizontal) return;
+
+  const currentIndex = TABS.indexOf(state.activeTab);
+  const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
+  const isFastFlick = Math.abs(dx) > 36 && elapsed < 260;
+  const isFarEnough = Math.abs(dx) > paneWidth * 0.22;
+
+  let nextIndex = currentIndex;
+  if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < TABS.length - 1) {
+    nextIndex = currentIndex + 1;
+  } else if ((isFastFlick || isFarEnough) && dx > 0 && currentIndex > 0) {
+    nextIndex = currentIndex - 1;
+  }
+
+  setActiveTab(TABS[nextIndex], true);
+}
+
+listAreaEl.addEventListener('touchend', finishSwipe, { passive: true });
+listAreaEl.addEventListener('touchcancel', finishSwipe, { passive: true });
+
 // ==========================================================================
-// ボトムシート（追加・編集）
+// ボトムシート（追加・編集・続けて追加・重複チェック・キーボード対応）
 // ==========================================================================
 function setChipValue(groupName, value) {
   const groupEl = chipGroups[groupName];
@@ -522,7 +723,6 @@ function setChipValue(groupName, value) {
     if (isMatch) matched = true;
   }
 
-  // 万が一該当しない値だった場合は先頭チップを選択
   if (!matched && chips.length > 0) {
     chips[0].setAttribute('aria-checked', 'true');
   }
@@ -543,17 +743,94 @@ for (const [groupName, groupEl] of Object.entries(chipGroups)) {
   });
 }
 
+function updateDuplicateHint() {
+  const target = normalizeNameForCompare(itemNameInputEl.value);
+  if (!target) {
+    duplicateHintEl.hidden = true;
+    return;
+  }
+
+  const hasDuplicate = Object.entries(state.items).some(([id, raw]) => {
+    if (!raw || raw.checked) return false;
+    if (state.editingId && id === state.editingId) return false;
+    return normalizeNameForCompare(raw.name) === target;
+  });
+
+  duplicateHintEl.hidden = !hasDuplicate;
+}
+
+function clearSheetFeedback() {
+  if (state.feedbackTimer) {
+    clearTimeout(state.feedbackTimer);
+    state.feedbackTimer = null;
+  }
+  sheetFeedbackEl.hidden = true;
+}
+
+function showSheetFeedback(message) {
+  clearSheetFeedback();
+  sheetFeedbackEl.textContent = message;
+  sheetFeedbackEl.hidden = false;
+  state.feedbackTimer = setTimeout(() => {
+    sheetFeedbackEl.hidden = true;
+    state.feedbackTimer = null;
+  }, 2500);
+}
+
+// スマホのキーボード表示時に、入力欄・ボタンがキーボードに隠れないよう配置調整
+function syncSheetViewport() {
+  if (sheetBackdropEl.hidden) return;
+  const vv = window.visualViewport;
+  if (!vv) return;
+
+  sheetBackdropEl.style.top = `${vv.offsetTop}px`;
+  sheetBackdropEl.style.height = `${vv.height}px`;
+
+  const isKeyboardOpen = window.innerHeight - vv.height > 120;
+  sheetBackdropEl.classList.toggle('is-keyboard-open', isKeyboardOpen);
+}
+
+function resetSheetViewport() {
+  sheetBackdropEl.style.top = '';
+  sheetBackdropEl.style.height = '';
+  sheetBackdropEl.classList.remove('is-keyboard-open');
+}
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncSheetViewport);
+  window.visualViewport.addEventListener('scroll', syncSheetViewport);
+}
+
+itemNameInputEl.addEventListener('input', () => {
+  clearSheetFeedback();
+  updateDuplicateHint();
+});
+
+itemNameInputEl.addEventListener('focus', () => {
+  setTimeout(() => {
+    syncSheetViewport();
+    itemNameInputEl.scrollIntoView({ block: 'nearest' });
+  }, 80);
+});
+
+function resetAddFormFields() {
+  itemNameInputEl.value = '';
+  setChipValue('category', 'food');
+  setChipValue('priority', 'urgent');
+  setChipValue('addedBy', '');
+  duplicateHintEl.hidden = true;
+}
+
 function openAddSheet() {
   state.editingId = null;
   sheetTitleEl.textContent = '項目を追加';
   sheetSubmitBtn.textContent = '追加';
-  itemNameInputEl.value = '';
-
-  setChipValue('category', 'food');
-  setChipValue('priority', 'urgent');
-  setChipValue('addedBy', '');
+  sheetContinueBtn.hidden = false;
+  clearSheetFeedback();
+  resetAddFormFields();
 
   sheetBackdropEl.hidden = false;
+  syncSheetViewport();
   itemNameInputEl.focus();
 }
 
@@ -565,38 +842,28 @@ function openEditSheet(id) {
   state.editingId = id;
   sheetTitleEl.textContent = '項目を編集';
   sheetSubmitBtn.textContent = '保存';
+  sheetContinueBtn.hidden = true;
+  clearSheetFeedback();
   itemNameInputEl.value = item.name;
 
   setChipValue('category', item.category);
   setChipValue('priority', item.priority);
   setChipValue('addedBy', item.addedBy);
+  updateDuplicateHint();
 
   sheetBackdropEl.hidden = false;
+  syncSheetViewport();
   itemNameInputEl.focus();
 }
 
 function closeSheet() {
+  clearSheetFeedback();
   sheetBackdropEl.hidden = true;
+  resetSheetViewport();
   state.editingId = null;
 }
 
-addBtn.addEventListener('click', openAddSheet);
-sheetCloseBtn.addEventListener('click', closeSheet);
-
-sheetBackdropEl.addEventListener('click', (e) => {
-  if (e.target === sheetBackdropEl) {
-    closeSheet();
-  }
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !sheetBackdropEl.hidden) {
-    closeSheet();
-  }
-});
-
-itemFormEl.addEventListener('submit', async (e) => {
-  e.preventDefault();
+async function submitSheet({ keepOpen = false } = {}) {
   const name = itemNameInputEl.value.trim();
   if (!name) {
     itemNameInputEl.focus();
@@ -606,9 +873,17 @@ itemFormEl.addEventListener('submit', async (e) => {
   const category = getChipValue('category') || 'food';
   const priority = getChipValue('priority') || 'urgent';
   const addedBy = getChipValue('addedBy') || '';
-
   const editingId = state.editingId;
-  closeSheet();
+
+  recordNameHistory(name);
+
+  if (keepOpen && !editingId) {
+    resetAddFormFields();
+    showSheetFeedback(`「${name}」を追加しました`);
+    itemNameInputEl.focus();
+  } else {
+    closeSheet();
+  }
 
   try {
     if (editingId) {
@@ -629,7 +904,66 @@ itemFormEl.addEventListener('submit', async (e) => {
       });
     }
   } catch {
-    showStatusBanner('保存に失敗しました。通信状況を確認してください。');
+    state.dbError = '保存に失敗しました。通信状況を確認してください。';
+    updateStatusBanner();
+  }
+}
+
+addBtn.addEventListener('click', openAddSheet);
+sheetCloseBtn.addEventListener('click', closeSheet);
+
+sheetBackdropEl.addEventListener('click', (e) => {
+  if (e.target === sheetBackdropEl) {
+    closeSheet();
+  }
+});
+
+itemFormEl.addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitSheet({ keepOpen: false });
+});
+
+sheetContinueBtn.addEventListener('click', () => {
+  submitSheet({ keepOpen: true });
+});
+
+// ==========================================================================
+// 削除確認ダイアログ
+// ==========================================================================
+function openConfirmDialog(message, onConfirm) {
+  confirmMessageEl.textContent = message;
+  state.pendingConfirmAction = onConfirm;
+  confirmBackdropEl.hidden = false;
+  confirmOkBtn.focus();
+}
+
+function closeConfirmDialog() {
+  confirmBackdropEl.hidden = true;
+  state.pendingConfirmAction = null;
+}
+
+confirmCancelBtn.addEventListener('click', closeConfirmDialog);
+
+confirmBackdropEl.addEventListener('click', (e) => {
+  if (e.target === confirmBackdropEl) {
+    closeConfirmDialog();
+  }
+});
+
+confirmOkBtn.addEventListener('click', async () => {
+  const action = state.pendingConfirmAction;
+  closeConfirmDialog();
+  if (action) {
+    await action();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!confirmBackdropEl.hidden) {
+    closeConfirmDialog();
+  } else if (!sheetBackdropEl.hidden) {
+    closeSheet();
   }
 });
 
@@ -652,7 +986,8 @@ async function handleListClick(e) {
     try {
       await store.update(id, { checked: !raw.checked });
     } catch {
-      showStatusBanner('更新に失敗しました。通信状況を確認してください。');
+      state.dbError = '更新に失敗しました。通信状況を確認してください。';
+      updateStatusBanner();
     }
     return;
   }
@@ -664,41 +999,55 @@ async function handleListClick(e) {
 
   if (action === 'delete') {
     const backup = toPlainItemData(normalizeItem(id, raw));
-    try {
-      await store.removeOne(id);
-      showUndoSnackbar(`「${backup.name}」を削除しました`, { [id]: backup });
-    } catch {
-      showStatusBanner('削除に失敗しました。通信状況を確認してください。');
-    }
+    openConfirmDialog(`「${backup.name}」を削除しますか？`, async () => {
+      try {
+        await store.removeOne(id);
+        showUndoSnackbar(`「${backup.name}」を削除しました`, { [id]: backup });
+      } catch {
+        state.dbError = '削除に失敗しました。通信状況を確認してください。';
+        updateStatusBanner();
+      }
+    });
   }
 }
 
-activeListEl.addEventListener('click', handleListClick);
-completedListEl.addEventListener('click', handleListClick);
+for (const tabName of TABS) {
+  const els = paneEls[tabName];
 
-completedToggleEl.addEventListener('click', () => {
-  state.completedOpen = !state.completedOpen;
-  render();
-});
+  els.activeList.addEventListener('click', handleListClick);
+  els.completedList.addEventListener('click', handleListClick);
 
-clearCompletedBtn.addEventListener('click', async () => {
-  const targetCompleted = getFilteredItems().filter((item) => item.checked);
-  if (targetCompleted.length === 0) return;
+  els.completedToggle.addEventListener('click', () => {
+    state.completedOpen[tabName] = !state.completedOpen[tabName];
+    render();
+  });
 
-  const backupEntries = {};
-  const ids = [];
-  for (const item of targetCompleted) {
-    backupEntries[item.id] = toPlainItemData(item);
-    ids.push(item.id);
-  }
+  els.clearCompletedBtn.addEventListener('click', () => {
+    const allItems = getAllNormalizedItems();
+    const targetCompleted = (
+      tabName === 'all' ? allItems : allItems.filter((item) => item.category === tabName)
+    ).filter((item) => item.checked);
 
-  try {
-    await store.removeMany(ids);
-    showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
-  } catch {
-    showStatusBanner('削除に失敗しました。通信状況を確認してください。');
-  }
-});
+    if (targetCompleted.length === 0) return;
+
+    const backupEntries = {};
+    const ids = [];
+    for (const item of targetCompleted) {
+      backupEntries[item.id] = toPlainItemData(item);
+      ids.push(item.id);
+    }
+
+    openConfirmDialog(`購入済みの${ids.length}件をすべて削除しますか？`, async () => {
+      try {
+        await store.removeMany(ids);
+        showUndoSnackbar(`購入済み${ids.length}件を削除しました`, backupEntries);
+      } catch {
+        state.dbError = '削除に失敗しました。通信状況を確認してください。';
+        updateStatusBanner();
+      }
+    });
+  });
+}
 
 // ==========================================================================
 // 誤削除防止（元に戻す / Undo スナックバー）
@@ -733,16 +1082,29 @@ snackbarUndoBtn.addEventListener('click', async () => {
   try {
     await store.restoreMany(entries);
   } catch {
-    showStatusBanner('復元に失敗しました。通信状況を確認してください。');
+    state.dbError = '復元に失敗しました。通信状況を確認してください。';
+    updateStatusBanner();
   }
 });
 
 // ==========================================================================
 // 起動・Service Worker 登録
 // ==========================================================================
+renderHistoryDatalist(getHistoryList());
+applyTabPosition(0, false);
+updateStatusBanner();
+
 store.subscribe((data) => {
   state.items = data || {};
   render();
+
+  // 既存データ内の品名も入力候補に反映
+  const existingNames = Object.values(state.items)
+    .filter((raw) => raw && typeof raw.name === 'string' && raw.name.trim())
+    .map((raw) => raw.name.trim());
+  if (existingNames.length > 0) {
+    recordNameHistory(existingNames);
+  }
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

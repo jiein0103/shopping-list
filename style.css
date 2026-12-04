@@ -22,13 +22,15 @@ html,
 body {
   margin: 0;
   padding: 0;
+  height: 100%;
+  overflow: hidden;
   background-color: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", sans-serif;
   font-size: 15px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 
 button,
@@ -48,10 +50,17 @@ button {
   display: none !important;
 }
 
+/* アプリ全体シェル */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
 /* 上部固定ヘッダー・タブ */
 .top-bar {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 10;
   background-color: var(--bg);
   border-bottom: 1px solid var(--border);
@@ -85,6 +94,7 @@ button {
 }
 
 .tabs {
+  position: relative;
   display: flex;
   max-width: 640px;
   margin: 0 auto;
@@ -99,14 +109,28 @@ button {
   font-size: 14px;
   font-weight: 500;
   color: var(--sub);
-  border-bottom: 2px solid transparent;
   user-select: none;
+  white-space: nowrap;
 }
 
 .tab.is-active {
   color: var(--text);
   font-weight: 600;
-  border-bottom-color: var(--text);
+}
+
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 33.333333%;
+  height: 2px;
+  background-color: var(--text);
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
+}
+
+.tab-indicator.is-animating {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .status-banner {
@@ -119,13 +143,37 @@ button {
   border-top: 1px solid var(--border);
 }
 
-/* メインリスト領域 */
-.list-area {
+/* メインリスト領域（3ペイン横スライド） */
+.list-viewport {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  min-height: calc(100dvh - 95px - env(safe-area-inset-top));
+  overflow: hidden;
+  position: relative;
+}
+
+.tab-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+
+.tab-track.is-animating {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tab-pane {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   padding-bottom: calc(88px + env(safe-area-inset-bottom));
-  touch-action: pan-y;
 }
 
 .item-list {
@@ -358,10 +406,14 @@ button {
   }
 }
 
-/* ボトムシート */
+/* ボトムシート（スマホのキーボード表示時は visualViewport に合わせて自動配置） */
 .sheet-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100vh;
+  height: 100dvh;
   z-index: 40;
   background-color: rgba(32, 33, 36, 0.35);
   display: flex;
@@ -372,12 +424,25 @@ button {
 .sheet {
   width: 100%;
   max-width: 640px;
-  max-height: 90dvh;
+  max-height: calc(100% - 10px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background-color: var(--bg);
   border-top: 1px solid var(--border);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+}
+
+.sheet-backdrop.is-keyboard-open .sheet {
+  padding: 10px 14px 12px;
+}
+
+.sheet-backdrop.is-keyboard-open .sheet-header {
+  margin-bottom: 8px;
+}
+
+.sheet-backdrop.is-keyboard-open .sheet-form {
+  gap: 10px;
 }
 
 .sheet-header {
@@ -442,6 +507,13 @@ button {
   border-color: var(--text);
 }
 
+.duplicate-hint,
+.sheet-feedback {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+
 /* チップ選択 */
 .chip-group {
   display: flex;
@@ -476,11 +548,28 @@ button {
 }
 
 .sheet-footer {
-  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.secondary-btn {
+  flex: 1;
+  height: 44px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.secondary-btn:active {
+  background-color: var(--surface-subtle);
 }
 
 .primary-btn {
-  width: 100%;
+  flex: 1;
   height: 44px;
   font-size: 15px;
   font-weight: 600;
@@ -490,6 +579,68 @@ button {
 }
 
 .primary-btn:active {
+  opacity: 0.85;
+}
+
+/* 削除確認ダイアログ */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgba(32, 33, 36, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.dialog {
+  width: 100%;
+  max-width: 320px;
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 16px 14px;
+}
+
+.dialog-message {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-btn {
+  min-width: 84px;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--sub);
+  background-color: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.dialog-btn:active {
+  background-color: var(--surface-subtle);
+}
+
+.dialog-btn.is-primary {
+  color: var(--bg);
+  background-color: var(--text);
+  border-color: var(--text);
+  font-weight: 600;
+}
+
+.dialog-btn.is-primary:active {
   opacity: 0.85;
 }
 
