@@ -514,6 +514,30 @@ button {
   color: var(--sub);
 }
 
+/* 入力履歴の軽量候補（文字入力時のみ表示） */
+.suggestion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.suggestion-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--sub);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+}
+
+.suggestion-chip:active {
+  color: var(--text);
+  border-color: var(--text);
+}
+
 /* チップ選択 */
 .chip-group {
   display: flex;
@@ -644,12 +668,12 @@ button {
   opacity: 0.85;
 }
 
-/* 誤削除防止スナックバー */
+/* 誤削除防止スナックバー（上部表示） */
 .snackbar {
   position: fixed;
   left: 14px;
   right: 14px;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  top: calc(54px + env(safe-area-inset-top));
   z-index: 30;
   max-width: 520px;
   margin: 0 auto;

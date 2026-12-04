@@ -125,14 +125,18 @@
           <input
             type="text"
             id="item-name-input"
+            name="shopping_item_name"
             class="text-input"
             placeholder="例：牛乳"
-            list="item-history-list"
             maxlength="80"
             autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="done"
             required
           >
-          <datalist id="item-history-list"></datalist>
+          <div id="history-suggestions" class="suggestion-list" hidden></div>
           <p id="duplicate-hint" class="duplicate-hint" hidden>※すでに未購入リストにあります</p>
           <p id="sheet-feedback" class="sheet-feedback" hidden></p>
         </div>

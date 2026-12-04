@@ -95,7 +95,7 @@ const sheetTitleEl = document.getElementById('sheet-title');
 const sheetCloseBtn = document.getElementById('sheet-close-btn');
 const itemFormEl = document.getElementById('item-form');
 const itemNameInputEl = document.getElementById('item-name-input');
-const itemHistoryListEl = document.getElementById('item-history-list');
+const historySuggestionsEl = document.getElementById('history-suggestions');
 const duplicateHintEl = document.getElementById('duplicate-hint');
 const sheetFeedbackEl = document.getElementById('sheet-feedback');
 const sheetContinueBtn = document.getElementById('sheet-continue-btn');
@@ -361,14 +361,44 @@ function getHistoryList() {
   return Array.isArray(saved) ? saved.filter((v) => typeof v === 'string' && v.trim()) : [];
 }
 
-function renderHistoryDatalist(names) {
-  const frag = document.createDocumentFragment();
-  for (const name of names) {
-    const option = document.createElement('option');
-    option.value = name;
-    frag.appendChild(option);
+function hideHistorySuggestions() {
+  historySuggestionsEl.hidden = true;
+  historySuggestionsEl.replaceChildren();
+}
+
+function updateHistorySuggestions() {
+  const query = normalizeNameForCompare(itemNameInputEl.value);
+  if (!query) {
+    hideHistorySuggestions();
+    return;
   }
-  itemHistoryListEl.replaceChildren(frag);
+
+  const matches = [];
+  for (const name of getHistoryList()) {
+    const normalized = normalizeNameForCompare(name);
+    if (!normalized || normalized === query) continue;
+    if (normalized.includes(query)) {
+      matches.push(name);
+      if (matches.length >= 4) break;
+    }
+  }
+
+  if (matches.length === 0) {
+    hideHistorySuggestions();
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const name of matches) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'suggestion-chip';
+    btn.textContent = name;
+    btn.dataset.value = name;
+    frag.appendChild(btn);
+  }
+  historySuggestionsEl.replaceChildren(frag);
+  historySuggestionsEl.hidden = false;
 }
 
 function recordNameHistory(newNames) {
@@ -387,7 +417,6 @@ function recordNameHistory(newNames) {
   }
 
   saveJsonStorage(STORAGE_KEYS.history, merged);
-  renderHistoryDatalist(merged);
 }
 
 function normalizeItem(id, raw) {
@@ -804,6 +833,23 @@ if (window.visualViewport) {
 itemNameInputEl.addEventListener('input', () => {
   clearSheetFeedback();
   updateDuplicateHint();
+  updateHistorySuggestions();
+});
+
+historySuggestionsEl.addEventListener('pointerdown', (e) => {
+  // 候補タップ時にキーボードが閉じないようにフォーカスを維持
+  if (e.target.closest('.suggestion-chip')) {
+    e.preventDefault();
+  }
+});
+
+historySuggestionsEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.suggestion-chip');
+  if (!chip) return;
+  itemNameInputEl.value = chip.dataset.value || '';
+  hideHistorySuggestions();
+  updateDuplicateHint();
+  itemNameInputEl.focus();
 });
 
 itemNameInputEl.addEventListener('focus', () => {
@@ -819,6 +865,7 @@ function resetAddFormFields() {
   setChipValue('priority', 'urgent');
   setChipValue('addedBy', '');
   duplicateHintEl.hidden = true;
+  hideHistorySuggestions();
 }
 
 function openAddSheet() {
@@ -849,6 +896,7 @@ function openEditSheet(id) {
   setChipValue('category', item.category);
   setChipValue('priority', item.priority);
   setChipValue('addedBy', item.addedBy);
+  hideHistorySuggestions();
   updateDuplicateHint();
 
   sheetBackdropEl.hidden = false;
@@ -858,6 +906,7 @@ function openEditSheet(id) {
 
 function closeSheet() {
   clearSheetFeedback();
+  hideHistorySuggestions();
   sheetBackdropEl.hidden = true;
   resetSheetViewport();
   state.editingId = null;
@@ -1090,7 +1139,6 @@ snackbarUndoBtn.addEventListener('click', async () => {
 // ==========================================================================
 // 起動・Service Worker 登録
 // ==========================================================================
-renderHistoryDatalist(getHistoryList());
 applyTabPosition(0, false);
 updateStatusBanner();
 
