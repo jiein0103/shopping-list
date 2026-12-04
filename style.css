@@ -6,6 +6,7 @@
   --sub: #5F6368;
   --border: #E8EAED;
   --accent: #C94A38;
+  --approve: #2E7D5B;
   --surface-subtle: #F1F3F4;
   --radius-sm: 4px;
   --radius-md: 8px;
@@ -139,6 +140,36 @@ body.is-hints-off .hint-only {
 .tab.is-active {
   color: var(--text);
   font-weight: 600;
+}
+
+/* 「要求」タブ（保留枠）をリスト3タブと視覚的に区別 */
+.tab-requests {
+  gap: 3px;
+  background-color: var(--surface-subtle);
+  border-left: 1px solid #D8DCE0;
+}
+
+.tab-requests.is-active {
+  background-color: var(--bg);
+}
+
+.tab-req-icon {
+  flex-shrink: 0;
+}
+
+.tab-badge {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  color: var(--bg);
+  background-color: var(--accent);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tab-indicator {
@@ -292,7 +323,7 @@ body.is-hints-off .hint-only {
 
 .approve-btn {
   color: var(--bg);
-  background-color: var(--text);
+  background-color: var(--approve);
 }
 
 .approve-btn:active {

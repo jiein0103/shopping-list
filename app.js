@@ -89,6 +89,7 @@ const state = {
 // ==========================================================================
 const tabButtons = Array.from(document.querySelectorAll('.tab'));
 const requestsTabBtn = tabButtons.find((btn) => btn.dataset.tab === 'requests');
+const requestsCountEl = document.getElementById('requests-count');
 const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
 const listAreaEl = document.getElementById('list-area');
@@ -140,8 +141,10 @@ const settingsBtn = document.getElementById('settings-btn');
 const settingsBackdropEl = document.getElementById('settings-backdrop');
 const settingsCloseBtn = document.getElementById('settings-close-btn');
 const settingsUserGroupEl = document.getElementById('settings-user-group');
+const settingsSimpleSectionEl = document.getElementById('settings-simple-section');
 const settingsSimpleGroupEl = document.getElementById('settings-simple-group');
 const settingsHintsGroupEl = document.getElementById('settings-hints-group');
+const settingsAutoDeleteSectionEl = document.getElementById('settings-auto-delete-section');
 const settingsAutoDeleteGroupEl = document.getElementById('settings-auto-delete-group');
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
@@ -824,8 +827,16 @@ function toPlainItemData(item) {
 // ==========================================================================
 // 描画ロジック（全ペイン一括更新 + タブ件数表示）
 // ==========================================================================
+function isUnspecifiedUser() {
+  return getSavedUserName() === '';
+}
+
+function isSimpleModeActive() {
+  return isUnspecifiedUser() && state.simpleMode;
+}
+
 function getVisibleTabs() {
-  return state.simpleMode ? SIMPLE_TABS : ALL_TABS;
+  return isSimpleModeActive() ? SIMPLE_TABS : ALL_TABS;
 }
 
 function createItemRowElement(item, { showCategory, isRequest = false }) {
@@ -911,7 +922,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
     mainDiv.appendChild(categorySpan);
   }
 
-  if (!state.simpleMode && item.memo) {
+  if (!isSimpleModeActive() && item.memo) {
     const isExpanded = state.expandedMemoIds.has(item.id);
     const memoBtn = document.createElement('button');
     memoBtn.type = 'button';
@@ -932,7 +943,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
     mainDiv.appendChild(memoBtn);
   }
 
-  if (!state.simpleMode && item.rejected && item.rejectReason) {
+  if (!isSimpleModeActive() && item.rejected && item.rejectReason) {
     const reasonEl = document.createElement('span');
     reasonEl.className = 'item-reject-reason';
     reasonEl.textContent = `理由：${item.rejectReason}`;
@@ -1026,7 +1037,7 @@ function renderPane(tabName, allItems) {
 
   // 通常タブ（すべて / 食品 / その他）：承諾済みのみ。シンプルモード時は人物指定なしのみ
   let scoped = allItems.filter((item) => !item.pending);
-  if (state.simpleMode) {
+  if (isSimpleModeActive()) {
     scoped = scoped.filter((item) => item.addedBy === '');
   }
 
@@ -1086,6 +1097,13 @@ function render() {
 
   for (const tabName of visibleTabs) {
     const count = renderPane(tabName, allItems);
+    if (tabName === 'requests') {
+      if (requestsCountEl) {
+        requestsCountEl.textContent = String(count);
+        requestsCountEl.hidden = count === 0;
+      }
+      continue;
+    }
     const tabBtn = tabButtons.find((btn) => btn.dataset.tab === tabName);
     if (tabBtn) {
       tabBtn.textContent =
@@ -1133,18 +1151,26 @@ function applyHintsUI() {
   confirmReasonInputEl.placeholder = state.showHints ? '却下理由（任意）' : '';
 
   if (allPaneGuideEl) {
-    allPaneGuideEl.textContent = state.simpleMode
-      ? '自分専用のリスト（人物「指定なし」のみ）を表示中です。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。'
-      : 'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
+    if (isSimpleModeActive()) {
+      allPaneGuideEl.textContent =
+        '自分専用のリスト（人物「指定なし」のみ）を表示中です。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。';
+    } else if (isUnspecifiedUser()) {
+      allPaneGuideEl.textContent =
+        'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
+    } else {
+      allPaneGuideEl.textContent =
+        'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。追加した項目はまず「要求」に入ります。';
+    }
   }
 }
 
 function applySimpleModeUI() {
-  simpleModeBadgeEl.hidden = !state.simpleMode;
+  const simpleActive = isSimpleModeActive();
+  simpleModeBadgeEl.hidden = !simpleActive;
   if (requestsTabBtn) {
-    requestsTabBtn.hidden = state.simpleMode;
+    requestsTabBtn.hidden = simpleActive;
   }
-  paneEls.requests.pane.hidden = state.simpleMode;
+  paneEls.requests.pane.hidden = simpleActive;
 
   const visibleTabs = getVisibleTabs();
   tabIndicatorEl.style.width = `${100 / visibleTabs.length}%`;
@@ -1307,7 +1333,7 @@ function updateDuplicateHint() {
   for (const [id, raw] of Object.entries(state.items)) {
     if (!raw || raw.checked || raw.rejected) continue;
     if (state.editingId && id === state.editingId) continue;
-    if (state.simpleMode && (raw.pending || (typeof raw.addedBy === 'string' && raw.addedBy.trim()))) {
+    if (isSimpleModeActive() && (raw.pending || (typeof raw.addedBy === 'string' && raw.addedBy.trim()))) {
       continue;
     }
     if (normalizeNameForCompare(raw.name) === target) {
@@ -1441,7 +1467,7 @@ function openAddSheet() {
   sheetTitleEl.textContent = '項目を追加';
   sheetSubmitBtn.textContent = '追加';
   sheetContinueBtn.hidden = false;
-  memoFieldEl.hidden = state.simpleMode;
+  memoFieldEl.hidden = isSimpleModeActive();
   clearSheetFeedback();
   resetAddFormFields();
 
@@ -1459,7 +1485,7 @@ function openEditSheet(id) {
   sheetTitleEl.textContent = '項目を編集';
   sheetSubmitBtn.textContent = '保存';
   sheetContinueBtn.hidden = true;
-  memoFieldEl.hidden = state.simpleMode;
+  memoFieldEl.hidden = isSimpleModeActive();
   clearSheetFeedback();
   committedReadingBuffer = '';
   currentCompositionKana = '';
@@ -1493,7 +1519,7 @@ async function submitSheet({ keepOpen = false } = {}) {
 
   const editingId = state.editingId;
   const existingRaw = editingId ? state.items[editingId] : null;
-  const memo = state.simpleMode
+  const memo = isSimpleModeActive()
     ? (existingRaw && typeof existingRaw.memo === 'string' ? existingRaw.memo : '')
     : itemMemoInputEl.value.trim();
   const category = getChipValue('category') || 'food';
@@ -1602,11 +1628,18 @@ function renderSettingsAutoDeleteSelection(enabled) {
   }
 }
 
+function updateSettingsVisibility() {
+  const isUnspecified = isUnspecifiedUser();
+  settingsSimpleSectionEl.hidden = !isUnspecified;
+  settingsAutoDeleteSectionEl.hidden = !isUnspecified;
+}
+
 function openSettingsDialog() {
   renderSettingsUserSelection(getSavedUserName());
   renderSettingsSimpleSelection(state.simpleMode);
   renderSettingsHintsSelection(state.showHints);
   renderSettingsAutoDeleteSelection(state.autoDelete);
+  updateSettingsVisibility();
   settingsBackdropEl.hidden = false;
 }
 
@@ -1629,6 +1662,12 @@ settingsUserGroupEl.addEventListener('click', (e) => {
   const value = chip.dataset.value || '';
   saveUserName(value);
   renderSettingsUserSelection(value);
+  updateSettingsVisibility();
+  applySimpleModeUI();
+  render();
+  if (value === '' && state.autoDelete) {
+    runAutoDeleteIfNeeded();
+  }
 });
 
 settingsSimpleGroupEl.addEventListener('click', (e) => {
@@ -1868,7 +1907,7 @@ for (const tabName of ALL_TABS) {
   if (els.clearCompletedBtn) {
     els.clearCompletedBtn.addEventListener('click', () => {
       let scoped = getAllNormalizedItems().filter((item) => !item.pending);
-      if (state.simpleMode) {
+      if (isSimpleModeActive()) {
         scoped = scoped.filter((item) => item.addedBy === '');
       }
       const targetCompleted = (
@@ -2080,10 +2119,10 @@ snackbarEl.addEventListener('touchend', finishSnackbarSwipe, { passive: true });
 snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true });
 
 // ==========================================================================
-// 3日経過した購入済み・却下済みの自動削除
+// 3日経過した購入済み・却下済みの自動削除（人物「指定なし」専用）
 // ==========================================================================
 async function runAutoDeleteIfNeeded() {
-  if (!state.autoDelete || state.isRunningAutoDelete) return;
+  if (!isUnspecifiedUser() || !state.autoDelete || state.isRunningAutoDelete) return;
 
   const now = Date.now();
   const expiredIds = [];
