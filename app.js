@@ -95,6 +95,9 @@ const statusBannerEl = document.getElementById('status-banner');
 const listAreaEl = document.getElementById('list-area');
 const tabTrackEl = document.getElementById('tab-track');
 const allPaneGuideEl = document.getElementById('all-pane-guide');
+const foodPaneGuideEl = document.getElementById('food-pane-guide');
+const dailyPaneGuideEl = document.getElementById('daily-pane-guide');
+const requestsPaneGuideEl = document.getElementById('requests-pane-guide');
 const simpleModeBadgeEl = document.getElementById('simple-mode-badge');
 
 const paneEls = {};
@@ -840,60 +843,76 @@ function getVisibleTabs() {
 }
 
 function createItemRowElement(item, { showCategory, isRequest = false }) {
+  const canManage = isUnspecifiedUser();
   const li = document.createElement('li');
   li.className = item.rejected
     ? 'item-row is-rejected'
     : item.checked
       ? 'item-row is-checked'
       : 'item-row';
+  if (!canManage) {
+    li.classList.add('is-readonly');
+  }
   li.dataset.id = item.id;
 
-  // 1. 左端: 要求タブは「承諾」「却下」ボタン、通常タブは丸チェックボタン
-  if (isRequest) {
-    const actionsDiv = document.createElement('div');
-    actionsDiv.className = 'request-actions';
+  // 1. 左端: 「指定なし」ユーザーのみ操作ボタンを表示（他ユーザーは閲覧専用）
+  if (canManage) {
+    if (isRequest) {
+      const actionsDiv = document.createElement('div');
+      actionsDiv.className = 'request-actions';
 
-    const approveBtn = document.createElement('button');
-    approveBtn.type = 'button';
-    approveBtn.className = 'approve-btn';
-    approveBtn.dataset.action = 'approve';
-    approveBtn.setAttribute('aria-label', `${item.name}を承諾してリストに追加`);
-    approveBtn.textContent = '承諾';
-    actionsDiv.appendChild(approveBtn);
+      const approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.className = 'approve-btn';
+      approveBtn.dataset.action = 'approve';
+      approveBtn.setAttribute('aria-label', `${item.name}を承諾してリストに追加`);
+      approveBtn.textContent = '承諾';
+      actionsDiv.appendChild(approveBtn);
 
-    const rejectBtn = document.createElement('button');
-    rejectBtn.type = 'button';
-    rejectBtn.className = 'reject-btn';
-    rejectBtn.dataset.action = 'reject';
-    rejectBtn.setAttribute('aria-label', `${item.name}を却下`);
-    rejectBtn.textContent = '却下';
-    actionsDiv.appendChild(rejectBtn);
+      const rejectBtn = document.createElement('button');
+      rejectBtn.type = 'button';
+      rejectBtn.className = 'reject-btn';
+      rejectBtn.dataset.action = 'reject';
+      rejectBtn.setAttribute('aria-label', `${item.name}を却下`);
+      rejectBtn.textContent = '却下';
+      actionsDiv.appendChild(rejectBtn);
 
-    li.appendChild(actionsDiv);
-  } else {
-    const checkBtn = document.createElement('button');
-    checkBtn.type = 'button';
-    checkBtn.className = 'check-btn';
-    checkBtn.dataset.action = 'toggle';
-    checkBtn.setAttribute(
-      'aria-label',
-      item.rejected || item.checked
-        ? `${item.name}を未購入に戻す`
-        : `${item.name}を購入済みにする`
-    );
+      li.appendChild(actionsDiv);
+    } else {
+      const checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
+      checkBtn.className = 'check-btn';
+      checkBtn.dataset.action = 'toggle';
+      checkBtn.setAttribute(
+        'aria-label',
+        item.rejected || item.checked
+          ? `${item.name}を未購入に戻す`
+          : `${item.name}を購入済みにする`
+      );
+
+      const checkCircle = document.createElement('span');
+      checkCircle.className = 'check-circle';
+      if (item.rejected) {
+        checkCircle.innerHTML = SVG_MINUS;
+      } else if (item.checked) {
+        checkCircle.innerHTML = SVG_CHECK;
+      }
+      checkBtn.appendChild(checkCircle);
+      li.appendChild(checkBtn);
+    }
+  } else if (item.rejected || item.checked) {
+    const staticWrap = document.createElement('span');
+    staticWrap.className = 'check-static';
+    staticWrap.setAttribute('aria-hidden', 'true');
 
     const checkCircle = document.createElement('span');
     checkCircle.className = 'check-circle';
-    if (item.rejected) {
-      checkCircle.innerHTML = SVG_MINUS;
-    } else if (item.checked) {
-      checkCircle.innerHTML = SVG_CHECK;
-    }
-    checkBtn.appendChild(checkCircle);
-    li.appendChild(checkBtn);
+    checkCircle.innerHTML = item.rejected ? SVG_MINUS : SVG_CHECK;
+    staticWrap.appendChild(checkCircle);
+    li.appendChild(staticWrap);
   }
 
-  // 2. 中央左: 品名 + 鉛筆ボタン + (「すべて」タブ時のみジャンル)
+  // 2. 中央左: 品名 + (指定なしのみ鉛筆ボタン) + タグ + メモ
   const mainDiv = document.createElement('div');
   mainDiv.className = 'item-main';
 
@@ -905,13 +924,15 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
   nameSpan.textContent = item.name;
   nameRow.appendChild(nameSpan);
 
-  const editBtn = document.createElement('button');
-  editBtn.type = 'button';
-  editBtn.className = 'edit-btn';
-  editBtn.dataset.action = 'edit';
-  editBtn.setAttribute('aria-label', `${item.name}を編集`);
-  editBtn.innerHTML = SVG_PENCIL;
-  nameRow.appendChild(editBtn);
+  if (canManage) {
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'edit-btn';
+    editBtn.dataset.action = 'edit';
+    editBtn.setAttribute('aria-label', `${item.name}を編集`);
+    editBtn.innerHTML = SVG_PENCIL;
+    nameRow.appendChild(editBtn);
+  }
 
   mainDiv.appendChild(nameRow);
 
@@ -970,14 +991,16 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
 
   li.appendChild(metaDiv);
 
-  // 4. 右端: 削除ボタン
-  const deleteBtn = document.createElement('button');
-  deleteBtn.type = 'button';
-  deleteBtn.className = 'delete-btn';
-  deleteBtn.dataset.action = 'delete';
-  deleteBtn.setAttribute('aria-label', `${item.name}を削除`);
-  deleteBtn.innerHTML = SVG_CLOSE;
-  li.appendChild(deleteBtn);
+  // 4. 右端: 削除ボタン（「指定なし」ユーザーのみ）
+  if (canManage) {
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'delete-btn';
+    deleteBtn.dataset.action = 'delete';
+    deleteBtn.setAttribute('aria-label', `${item.name}を削除`);
+    deleteBtn.innerHTML = SVG_CLOSE;
+    li.appendChild(deleteBtn);
+  }
 
   return li;
 }
@@ -1020,6 +1043,9 @@ function renderPane(tabName, allItems) {
       els.rejectedLabel.textContent = `却下済み（${rejectedItems.length}件）`;
       els.rejectedToggle.setAttribute('aria-expanded', String(state.rejectedOpen));
       els.rejectedPanel.hidden = !state.rejectedOpen;
+      if (els.clearRejectedBtn && els.clearRejectedBtn.parentElement) {
+        els.clearRejectedBtn.parentElement.hidden = !isUnspecifiedUser();
+      }
 
       if (state.rejectedOpen) {
         const rejectedFrag = document.createDocumentFragment();
@@ -1076,6 +1102,9 @@ function renderPane(tabName, allItems) {
     els.completedLabel.textContent = `購入済み（${completedItems.length}件）`;
     els.completedToggle.setAttribute('aria-expanded', String(isCompletedOpen));
     els.completedPanel.hidden = !isCompletedOpen;
+    if (els.clearCompletedBtn && els.clearCompletedBtn.parentElement) {
+      els.clearCompletedBtn.parentElement.hidden = !isUnspecifiedUser();
+    }
 
     if (isCompletedOpen) {
       const completedFrag = document.createDocumentFragment();
@@ -1150,17 +1179,37 @@ function applyHintsUI() {
   itemMemoInputEl.placeholder = state.showHints ? '例：低脂肪じゃない方、2本など' : '';
   confirmReasonInputEl.placeholder = state.showHints ? '却下理由（任意）' : '';
 
+  const canManage = isUnspecifiedUser();
+
   if (allPaneGuideEl) {
     if (isSimpleModeActive()) {
       allPaneGuideEl.textContent =
         '自分専用のリスト（人物「指定なし」のみ）を表示中です。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。';
-    } else if (isUnspecifiedUser()) {
+    } else if (canManage) {
       allPaneGuideEl.textContent =
         'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
     } else {
       allPaneGuideEl.textContent =
-        'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。追加した項目はまず「要求」に入ります。';
+        'すべてのジャンルのリストです。右下の「＋」から追加した項目はまず「要求」に入ります。';
     }
+  }
+
+  if (foodPaneGuideEl) {
+    foodPaneGuideEl.textContent = canManage
+      ? 'ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。'
+      : 'ここは「食品」のみを表示しています。';
+  }
+
+  if (dailyPaneGuideEl) {
+    dailyPaneGuideEl.textContent = canManage
+      ? 'ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。'
+      : 'ここは「その他」のみを表示しています。';
+  }
+
+  if (requestsPaneGuideEl) {
+    requestsPaneGuideEl.textContent = canManage
+      ? 'ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。'
+      : 'ここにあるものは保留されている要求です。承諾されると買い物リストに追加されます。';
   }
 }
 
@@ -1785,6 +1834,24 @@ async function handleListClick(e) {
 
   const action = actionBtn.dataset.action;
 
+  // メモの開閉は全ユーザー利用可能
+  if (action === 'toggle-memo') {
+    const nextExpanded = !state.expandedMemoIds.has(id);
+    if (nextExpanded) {
+      state.expandedMemoIds.add(id);
+    } else {
+      state.expandedMemoIds.delete(id);
+    }
+    for (const memoEl of listAreaEl.querySelectorAll(`.item-row[data-id="${CSS.escape(id)}"] .item-memo`)) {
+      memoEl.classList.toggle('is-expanded', nextExpanded);
+      memoEl.setAttribute('aria-expanded', String(nextExpanded));
+    }
+    return;
+  }
+
+  // 承諾・却下・チェック・編集・削除は「指定なし」ユーザーのみ許可
+  if (!isUnspecifiedUser()) return;
+
   if (action === 'approve') {
     const backup = toPlainItemData(normalizeItem(id, raw));
     try {
@@ -1850,20 +1917,6 @@ async function handleListClick(e) {
     return;
   }
 
-  if (action === 'toggle-memo') {
-    const nextExpanded = !state.expandedMemoIds.has(id);
-    if (nextExpanded) {
-      state.expandedMemoIds.add(id);
-    } else {
-      state.expandedMemoIds.delete(id);
-    }
-    for (const memoEl of listAreaEl.querySelectorAll(`.item-row[data-id="${CSS.escape(id)}"] .item-memo`)) {
-      memoEl.classList.toggle('is-expanded', nextExpanded);
-      memoEl.setAttribute('aria-expanded', String(nextExpanded));
-    }
-    return;
-  }
-
   if (action === 'delete') {
     const backup = toPlainItemData(normalizeItem(id, raw));
     openConfirmDialog(`「${backup.name}」を削除しますか？`, async () => {
@@ -1906,6 +1959,7 @@ for (const tabName of ALL_TABS) {
 
   if (els.clearCompletedBtn) {
     els.clearCompletedBtn.addEventListener('click', () => {
+      if (!isUnspecifiedUser()) return;
       let scoped = getAllNormalizedItems().filter((item) => !item.pending);
       if (isSimpleModeActive()) {
         scoped = scoped.filter((item) => item.addedBy === '');
@@ -1937,6 +1991,7 @@ for (const tabName of ALL_TABS) {
 
   if (els.clearRejectedBtn) {
     els.clearRejectedBtn.addEventListener('click', () => {
+      if (!isUnspecifiedUser()) return;
       const targetRejected = getAllNormalizedItems().filter((item) => item.rejected);
 
       if (targetRejected.length === 0) return;

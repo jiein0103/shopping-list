@@ -72,7 +72,7 @@
         </section>
 
         <section class="tab-pane" data-pane="food" aria-label="食品">
-          <p class="pane-guide hint-only">ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
+          <p id="food-pane-guide" class="pane-guide hint-only">ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -95,7 +95,7 @@
         </section>
 
         <section class="tab-pane" data-pane="daily" aria-label="その他">
-          <p class="pane-guide hint-only">ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
+          <p id="daily-pane-guide" class="pane-guide hint-only">ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -118,7 +118,7 @@
         </section>
 
         <section class="tab-pane" data-pane="requests" aria-label="要求">
-          <p class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
+          <p id="requests-pane-guide" class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
           <ul class="item-list active-list" aria-label="要求リスト"></ul>
           <p class="empty-message" hidden>要求はありません</p>
 
@@ -147,7 +147,7 @@
   <div id="simple-mode-badge" class="simple-mode-badge" hidden>シンプルモードON</div>
 
   <!-- 右下「＋」ボタンと説明ガイド -->
-  <span class="fab-hint hint-only" aria-hidden="true">ここからリストを追加 →</span>
+  <span class="fab-hint hint-only" aria-hidden="true">ここからリストを追加 ↓</span>
   <button type="button" id="add-btn" class="fab" aria-label="項目を追加">
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
       <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
