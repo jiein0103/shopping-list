@@ -201,7 +201,7 @@
           <p id="sheet-feedback" class="sheet-feedback" hidden></p>
         </div>
 
-        <div class="field">
+        <div id="memo-field" class="field">
           <label for="item-memo-input" class="field-label">メモ（任意）</label>
           <input
             type="search"
@@ -235,7 +235,7 @@
           </div>
         </div>
 
-        <div class="field">
+        <div id="added-by-field" class="field">
           <span class="field-label">追加した人</span>
           <div class="chip-group" data-group="addedBy" role="radiogroup" aria-label="追加した人">
             <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
@@ -293,12 +293,21 @@
       </div>
       <div class="field">
         <span class="field-label">使用するユーザー</span>
-        <p class="dialog-note">設定しておくと、追加時の「追加した人」に自動で選ばれます。</p>
+        <p class="dialog-note">ここで選んだ名前が、項目を追加するときの「追加した人」として登録されます。</p>
         <div id="settings-user-group" class="chip-group" role="radiogroup" aria-label="使用するユーザー">
           <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
           <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
           <button type="button" class="chip" data-value="かのん" aria-checked="false" role="radio">かのん</button>
           <button type="button" class="chip" data-value="るの" aria-checked="false" role="radio">るの</button>
+        </div>
+      </div>
+
+      <div class="field settings-section">
+        <span class="field-label">シンプルモード</span>
+        <p class="dialog-note">メモと却下機能を非表示にし、パッと見て分かりやすく表示します。</p>
+        <div id="settings-simple-group" class="chip-group" role="radiogroup" aria-label="シンプルモード">
+          <button type="button" class="chip" data-value="off" aria-checked="true" role="radio">オフ</button>
+          <button type="button" class="chip" data-value="on" aria-checked="false" role="radio">オン</button>
         </div>
       </div>
     </div>

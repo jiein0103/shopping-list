@@ -45,7 +45,8 @@ const STORAGE_KEYS = {
   cache: 'shopping_list_cache_v1',
   localItems: 'shopping_list_local_items_v1',
   history: 'shopping_list_name_history_v1',
-  userName: 'shopping_list_user_name_v1'
+  userName: 'shopping_list_user_name_v1',
+  simpleMode: 'shopping_list_simple_mode_v1'
 };
 
 const MAX_HISTORY_ITEMS = 60;
@@ -75,7 +76,8 @@ const state = {
   offline: !navigator.onLine,
   firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
   hasEverConnected: false,
-  dbError: null
+  dbError: null,
+  simpleMode: false
 };
 
 // ==========================================================================
@@ -115,7 +117,9 @@ const sheetTitleEl = document.getElementById('sheet-title');
 const sheetCloseBtn = document.getElementById('sheet-close-btn');
 const itemFormEl = document.getElementById('item-form');
 const itemNameInputEl = document.getElementById('item-input');
+const memoFieldEl = document.getElementById('memo-field');
 const itemMemoInputEl = document.getElementById('item-memo-input');
+const addedByFieldEl = document.getElementById('added-by-field');
 const historySuggestionsEl = document.getElementById('history-suggestions');
 const duplicateHintEl = document.getElementById('duplicate-hint');
 const sheetFeedbackEl = document.getElementById('sheet-feedback');
@@ -131,6 +135,7 @@ const settingsBtn = document.getElementById('settings-btn');
 const settingsBackdropEl = document.getElementById('settings-backdrop');
 const settingsCloseBtn = document.getElementById('settings-close-btn');
 const settingsUserGroupEl = document.getElementById('settings-user-group');
+const settingsSimpleGroupEl = document.getElementById('settings-simple-group');
 
 const confirmBackdropEl = document.getElementById('confirm-backdrop');
 const confirmMessageEl = document.getElementById('confirm-message');
@@ -365,6 +370,22 @@ function getSavedUserName() {
 function saveUserName(name) {
   try {
     localStorage.setItem(STORAGE_KEYS.userName, name);
+  } catch {
+    // 無視
+  }
+}
+
+function loadSimpleMode() {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.simpleMode) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+function saveSimpleMode(enabled) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.simpleMode, enabled ? 'on' : 'off');
   } catch {
     // 無視
   }
@@ -820,7 +841,7 @@ function createItemRowElement(item, showCategory) {
     mainDiv.appendChild(categorySpan);
   }
 
-  if (item.memo) {
+  if (!state.simpleMode && item.memo) {
     const isExpanded = state.expandedMemoIds.has(item.id);
     const memoBtn = document.createElement('button');
     memoBtn.type = 'button';
@@ -841,7 +862,7 @@ function createItemRowElement(item, showCategory) {
     mainDiv.appendChild(memoBtn);
   }
 
-  if (item.rejected && item.rejectReason) {
+  if (!state.simpleMode && item.rejected && item.rejectReason) {
     const reasonEl = document.createElement('span');
     reasonEl.className = 'item-reject-reason';
     reasonEl.textContent = `理由：${item.rejectReason}`;
@@ -939,9 +960,9 @@ function renderPane(tabName, allItems) {
     }
   }
 
-  // 却下済みセクション描画
+  // 却下済みセクション描画（シンプルモード時は非表示）
   const isRejectedOpen = Boolean(state.rejectedOpen[tabName]);
-  if (rejectedItems.length === 0) {
+  if (state.simpleMode || rejectedItems.length === 0) {
     els.rejectedSection.hidden = true;
     els.rejectedList.replaceChildren();
   } else {
@@ -1273,6 +1294,8 @@ function openAddSheet() {
   sheetTitleEl.textContent = '項目を追加';
   sheetSubmitBtn.textContent = '追加';
   sheetContinueBtn.hidden = false;
+  memoFieldEl.hidden = state.simpleMode;
+  addedByFieldEl.hidden = true;
   clearSheetFeedback();
   resetAddFormFields();
 
@@ -1290,6 +1313,8 @@ function openEditSheet(id) {
   sheetTitleEl.textContent = '項目を編集';
   sheetSubmitBtn.textContent = '保存';
   sheetContinueBtn.hidden = true;
+  memoFieldEl.hidden = state.simpleMode;
+  addedByFieldEl.hidden = false;
   clearSheetFeedback();
   committedReadingBuffer = '';
   currentCompositionKana = '';
@@ -1322,11 +1347,14 @@ async function submitSheet({ keepOpen = false } = {}) {
     return;
   }
 
-  const memo = itemMemoInputEl.value.trim();
+  const editingId = state.editingId;
+  const existingRaw = editingId ? state.items[editingId] : null;
+  const memo = state.simpleMode
+    ? (existingRaw && typeof existingRaw.memo === 'string' ? existingRaw.memo : '')
+    : itemMemoInputEl.value.trim();
   const category = getChipValue('category') || 'food';
   const priority = getChipValue('priority') || 'urgent';
-  const addedBy = getChipValue('addedBy') || '';
-  const editingId = state.editingId;
+  const addedBy = editingId ? (getChipValue('addedBy') || '') : getSavedUserName();
   const learnedReading = committedReadingBuffer || inferReading(name);
 
   recordNameHistory({ name, reading: learnedReading });
@@ -1401,8 +1429,16 @@ function renderSettingsUserSelection(value) {
   }
 }
 
+function renderSettingsSimpleSelection(enabled) {
+  const target = enabled ? 'on' : 'off';
+  for (const chip of settingsSimpleGroupEl.querySelectorAll('.chip')) {
+    chip.setAttribute('aria-checked', String(chip.dataset.value === target));
+  }
+}
+
 function openSettingsDialog() {
   renderSettingsUserSelection(getSavedUserName());
+  renderSettingsSimpleSelection(state.simpleMode);
   settingsBackdropEl.hidden = false;
 }
 
@@ -1425,6 +1461,16 @@ settingsUserGroupEl.addEventListener('click', (e) => {
   const value = chip.dataset.value || '';
   saveUserName(value);
   renderSettingsUserSelection(value);
+});
+
+settingsSimpleGroupEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  const enabled = chip.dataset.value === 'on';
+  state.simpleMode = enabled;
+  saveSimpleMode(enabled);
+  renderSettingsSimpleSelection(enabled);
+  render();
 });
 
 // ==========================================================================
@@ -1567,7 +1613,9 @@ async function handleListClick(e) {
       }
     };
 
-    if (backup.rejected) {
+    if (state.simpleMode) {
+      openConfirmDialog(`「${backup.name}」を削除しますか？`, onDelete);
+    } else if (backup.rejected) {
       openConfirmDialog(`「${backup.name}」を完全に削除しますか？`, onDelete);
     } else {
       const onReject = async (reason) => {
@@ -1820,6 +1868,7 @@ snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true 
 // ==========================================================================
 // 起動・Service Worker 登録
 // ==========================================================================
+state.simpleMode = loadSimpleMode();
 applyTabPosition(0, false);
 updateStatusBanner();
 

@@ -760,6 +760,12 @@ button {
   color: var(--sub);
 }
 
+.settings-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
 .dialog-actions {
   display: flex;
   flex-direction: row-reverse;
