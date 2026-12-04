@@ -38,15 +38,23 @@
         </div>
       </div>
 
-      <nav id="tabs-bar" class="tabs" role="tablist" aria-label="ジャンル切り替え">
-        <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="food">食品</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="daily">その他</button>
-        <span id="tab-indicator" class="tab-indicator" aria-hidden="true"></span>
+      <!-- メインユーザ用 3タブ -->
+      <nav id="main-tabs-bar" class="tabs" role="tablist" aria-label="ジャンル切り替え">
+        <button type="button" class="tab main-tab is-active" role="tab" aria-selected="true" data-tab="all">すべて</button>
+        <button type="button" class="tab main-tab" role="tab" aria-selected="false" data-tab="food">食品</button>
+        <button type="button" class="tab main-tab" role="tab" aria-selected="false" data-tab="daily">その他</button>
+        <span id="main-tab-indicator" class="tab-indicator" aria-hidden="true"></span>
+      </nav>
+
+      <!-- サブユーザ用 2タブ（リスト / 要求） -->
+      <nav id="member-tabs-bar" class="tabs" role="tablist" aria-label="表示切り替え" hidden>
+        <button type="button" class="tab member-tab is-active" role="tab" aria-selected="true" data-member-tab="list">リスト</button>
+        <button type="button" class="tab member-tab" role="tab" aria-selected="false" data-member-tab="requests">要求</button>
+        <span id="member-tab-indicator" class="tab-indicator is-two-tabs" aria-hidden="true"></span>
       </nav>
     </header>
 
-    <!-- 要求（通知）専用ヘッダー（リスト画面のヘッダー・設定とは完全に分離） -->
+    <!-- メインユーザ用 要求（通知）専用ヘッダー -->
     <header id="requests-top-bar" class="requests-header-bar" hidden>
       <div class="requests-header">
         <button type="button" id="requests-back-btn" class="requests-back-btn" aria-label="買い物リストへ戻る">
@@ -67,11 +75,11 @@
 
     <div id="status-banner" class="status-banner" hidden></div>
 
-    <!-- リスト領域（3ペイン横スライド対応） -->
-    <main id="list-area" class="list-viewport">
-      <div id="tab-track" class="tab-track">
+    <!-- メインユーザ用 リスト領域（3ペイン横スライド） -->
+    <main id="main-list-area" class="list-viewport">
+      <div id="main-tab-track" class="tab-track">
         <section class="tab-pane" data-pane="all" aria-label="すべて">
-          <p id="all-pane-guide" class="pane-guide hint-only">すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。</p>
+          <p class="pane-guide hint-only">すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -94,7 +102,7 @@
         </section>
 
         <section class="tab-pane" data-pane="food" aria-label="食品">
-          <p id="food-pane-guide" class="pane-guide hint-only">ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
+          <p class="pane-guide hint-only">ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -117,7 +125,7 @@
         </section>
 
         <section class="tab-pane" data-pane="daily" aria-label="その他">
-          <p id="daily-pane-guide" class="pane-guide hint-only">ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
+          <p class="pane-guide hint-only">ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。</p>
           <ul class="item-list active-list" aria-label="未購入リスト"></ul>
           <p class="empty-message" hidden>右下の「＋」から追加できます</p>
 
@@ -141,9 +149,54 @@
       </div>
     </main>
 
-    <!-- 要求（通知）本体 -->
+    <!-- サブユーザ用 リスト＆自分の要求領域（2ペイン横スライド） -->
+    <main id="member-list-area" class="list-viewport" hidden>
+      <div id="member-tab-track" class="tab-track">
+        <section class="tab-pane" data-member-pane="list" aria-label="リスト">
+          <p class="pane-guide hint-only">現在の買い物リスト（すべて）です。買うものを頼みたいときは右の「要求」タブから追加してください。</p>
+          <ul id="member-active-list" class="item-list" aria-label="未購入リスト"></ul>
+          <p id="member-list-empty" class="empty-message" hidden>リストに項目はありません</p>
+
+          <div id="member-completed-section" class="completed-section" hidden>
+            <button type="button" id="member-completed-toggle" class="completed-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span id="member-completed-label" class="completed-label">購入済み（0件）</span>
+              </span>
+            </button>
+            <div id="member-completed-panel" class="completed-panel" hidden>
+              <ul id="member-completed-list" class="item-list" aria-label="購入済みリスト"></ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="tab-pane" data-member-pane="requests" aria-label="要求">
+          <p class="pane-guide hint-only">あなたが要求した項目のみを表示しています。承諾されると「リスト」に追加されます。右下の「＋」から追加でき、鉛筆で編集、×で削除できます。</p>
+          <ul id="member-requests-list" class="item-list" aria-label="自分の要求リスト"></ul>
+          <p id="member-requests-empty" class="empty-message" hidden>右下の「＋」から要求を追加できます</p>
+
+          <div id="member-rejected-section" class="rejected-section" hidden>
+            <button type="button" id="member-rejected-toggle" class="rejected-toggle" aria-expanded="false">
+              <span class="completed-toggle-left">
+                <svg class="icon-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span id="member-rejected-label" class="rejected-label">却下済み（0件）</span>
+              </span>
+            </button>
+            <div id="member-rejected-panel" class="rejected-panel" hidden>
+              <ul id="member-rejected-list" class="item-list" aria-label="自分の却下済みリスト"></ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- メインユーザ用 要求（通知）本体 -->
     <section id="requests-view" class="requests-scroll" aria-label="要求一覧" hidden>
-      <p id="requests-pane-guide" class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
+      <p class="pane-guide hint-only">ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。</p>
       <ul id="requests-list" class="item-list" aria-label="要求リスト"></ul>
       <p id="requests-empty" class="empty-message" hidden>要求はありません</p>
 
@@ -166,11 +219,8 @@
     </section>
   </div>
 
-  <!-- 左下シンプルモード表示 -->
-  <div id="simple-mode-badge" class="simple-mode-badge" hidden>シンプルモードON</div>
-
   <!-- 右下「＋」ボタンと説明ガイド -->
-  <span class="fab-hint hint-only" aria-hidden="true">ここからリストを追加 ↓</span>
+  <span id="fab-hint" class="fab-hint hint-only" aria-hidden="true">ここからリストを追加 ↓</span>
   <button type="button" id="add-btn" class="fab" aria-label="項目を追加">
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
       <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -211,7 +261,7 @@
           <p id="sheet-feedback" class="sheet-feedback" hidden></p>
         </div>
 
-        <div id="memo-field" class="field">
+        <div class="field">
           <label for="item-memo-input" class="field-label">メモ（任意）</label>
           <input
             type="search"
@@ -292,21 +342,12 @@
       </div>
       <div class="field">
         <span class="field-label">使用するユーザー</span>
-        <p class="dialog-note">ここで選んだ名前で追加されます。「指定なし」以外はまず右上の通知（要求）に入ります。</p>
+        <p class="dialog-note">メインユーザはリスト管理と要求の承諾・却下ができます。その他のユーザーは「要求」タブから登録します。</p>
         <div id="settings-user-group" class="chip-group" role="radiogroup" aria-label="使用するユーザー">
-          <button type="button" class="chip" data-value="" aria-checked="true" role="radio">指定なし</button>
+          <button type="button" class="chip" data-value="" aria-checked="true" role="radio">メインユーザ</button>
           <button type="button" class="chip" data-value="じえい" aria-checked="false" role="radio">じえい</button>
           <button type="button" class="chip" data-value="かのん" aria-checked="false" role="radio">かのん</button>
           <button type="button" class="chip" data-value="るの" aria-checked="false" role="radio">るの</button>
-        </div>
-      </div>
-
-      <div id="settings-simple-section" class="field settings-section">
-        <span class="field-label">シンプルモード</span>
-        <p class="dialog-note">自分専用のリストとして使えます。人物「指定なし」のみを表示し、メモ・却下・要求を非表示にします。</p>
-        <div id="settings-simple-group" class="chip-group" role="radiogroup" aria-label="シンプルモード">
-          <button type="button" class="chip" data-value="off" aria-checked="true" role="radio">オフ</button>
-          <button type="button" class="chip" data-value="on" aria-checked="false" role="radio">オン</button>
         </div>
       </div>
 

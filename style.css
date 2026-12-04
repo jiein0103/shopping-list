@@ -180,6 +180,10 @@ body.is-hints-off .hint-only {
   pointer-events: none;
 }
 
+.tab-indicator.is-two-tabs {
+  width: 50%;
+}
+
 .tab-indicator.is-animating {
   transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -649,24 +653,7 @@ body.is-hints-off .hint-only {
   background-color: var(--surface-subtle);
 }
 
-/* 左下シンプルモード表示 */
-.simple-mode-badge {
-  position: fixed;
-  left: 16px;
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  z-index: 20;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--sub);
-  background-color: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  pointer-events: none;
-  user-select: none;
-}
-
-/* 右下「＋」ボタンの説明ガイド（＋の真上に配置して左下表示と重ならないようにする） */
+/* 右下「＋」ボタンの説明ガイド（＋の真上に配置） */
 .fab-hint {
   position: fixed;
   right: 18px;
@@ -705,10 +692,6 @@ body.is-hints-off .hint-only {
 }
 
 @media (min-width: 680px) {
-  .simple-mode-badge {
-    left: calc(50% - 320px + 16px);
-  }
-
   .fab-hint {
     right: calc(50% - 320px + 18px);
   }

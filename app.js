@@ -26,6 +26,11 @@ const TAB_LABELS = {
   food: '食品',
   daily: 'その他'
 };
+const MEMBER_TABS = ['list', 'requests'];
+const MEMBER_TAB_LABELS = {
+  list: 'リスト',
+  requests: '要求'
+};
 const CATEGORY_LABELS = {
   food: '食品',
   daily: 'その他'
@@ -46,7 +51,6 @@ const STORAGE_KEYS = {
   localItems: 'shopping_list_local_items_v1',
   history: 'shopping_list_name_history_v1',
   userName: 'shopping_list_user_name_v1',
-  simpleMode: 'shopping_list_simple_mode_v1',
   showHints: 'shopping_list_show_hints_v1',
   autoDelete: 'shopping_list_auto_delete_v1'
 };
@@ -57,14 +61,17 @@ const AUTO_DELETE_MS = 3 * 24 * 60 * 60 * 1000; // 3日
 
 const state = {
   items: {}, // { [id]: { name, memo, category, priority, addedBy, checked, rejected, pending, rejectReason, checkedAt, rejectedAt, createdAt } }
-  view: 'list', // 'list' | 'requests'
-  activeTab: 'all',
+  view: 'list', // メインユーザ用: 'list' | 'requests'
+  activeTab: 'all', // メインユーザ用: 'all' | 'food' | 'daily'
+  memberTab: 'list', // サブユーザ用: 'list' | 'requests'
   completedOpen: {
     all: false,
     food: false,
     daily: false
   },
   rejectedOpen: false,
+  memberCompletedOpen: false,
+  memberRejectedOpen: false,
   editingId: null,
   expandedMemoIds: new Set(),
   lastDeleted: null, // { [id]: itemData }
@@ -76,7 +83,6 @@ const state = {
   firebaseConnected: null, // null: 接続待機中, true: 接続中, false: 切断
   hasEverConnected: false,
   dbError: null,
-  simpleMode: false,
   showHints: false,
   autoDelete: true,
   hasRunInitialAutoDelete: false,
@@ -92,17 +98,37 @@ const requestsTopBarEl = document.getElementById('requests-top-bar');
 const requestsOpenBtn = document.getElementById('requests-open-btn');
 const requestsBackBtn = document.getElementById('requests-back-btn');
 const requestsCountEl = document.getElementById('requests-count');
-const tabButtons = Array.from(document.querySelectorAll('.tab'));
-const tabIndicatorEl = document.getElementById('tab-indicator');
 const statusBannerEl = document.getElementById('status-banner');
-const listAreaEl = document.getElementById('list-area');
-const tabTrackEl = document.getElementById('tab-track');
-const allPaneGuideEl = document.getElementById('all-pane-guide');
-const foodPaneGuideEl = document.getElementById('food-pane-guide');
-const dailyPaneGuideEl = document.getElementById('daily-pane-guide');
-const requestsPaneGuideEl = document.getElementById('requests-pane-guide');
-const simpleModeBadgeEl = document.getElementById('simple-mode-badge');
 
+// メインユーザ用 DOM
+const mainTabsBarEl = document.getElementById('main-tabs-bar');
+const mainTabButtons = Array.from(document.querySelectorAll('.main-tab'));
+const mainTabIndicatorEl = document.getElementById('main-tab-indicator');
+const mainListAreaEl = document.getElementById('main-list-area');
+const mainTabTrackEl = document.getElementById('main-tab-track');
+
+// サブユーザ用 DOM
+const memberTabsBarEl = document.getElementById('member-tabs-bar');
+const memberTabButtons = Array.from(document.querySelectorAll('.member-tab'));
+const memberTabIndicatorEl = document.getElementById('member-tab-indicator');
+const memberListAreaEl = document.getElementById('member-list-area');
+const memberTabTrackEl = document.getElementById('member-tab-track');
+const memberActiveListEl = document.getElementById('member-active-list');
+const memberListEmptyEl = document.getElementById('member-list-empty');
+const memberCompletedSectionEl = document.getElementById('member-completed-section');
+const memberCompletedToggleEl = document.getElementById('member-completed-toggle');
+const memberCompletedLabelEl = document.getElementById('member-completed-label');
+const memberCompletedPanelEl = document.getElementById('member-completed-panel');
+const memberCompletedListEl = document.getElementById('member-completed-list');
+const memberRequestsListEl = document.getElementById('member-requests-list');
+const memberRequestsEmptyEl = document.getElementById('member-requests-empty');
+const memberRejectedSectionEl = document.getElementById('member-rejected-section');
+const memberRejectedToggleEl = document.getElementById('member-rejected-toggle');
+const memberRejectedLabelEl = document.getElementById('member-rejected-label');
+const memberRejectedPanelEl = document.getElementById('member-rejected-panel');
+const memberRejectedListEl = document.getElementById('member-rejected-list');
+
+// メインユーザ用 要求ビュー DOM
 const requestsViewEl = document.getElementById('requests-view');
 const requestsListEl = document.getElementById('requests-list');
 const requestsEmptyEl = document.getElementById('requests-empty');
@@ -129,13 +155,13 @@ for (const tabName of TABS) {
   };
 }
 
+const fabHintEl = document.getElementById('fab-hint');
 const addBtn = document.getElementById('add-btn');
 const sheetBackdropEl = document.getElementById('sheet-backdrop');
 const sheetTitleEl = document.getElementById('sheet-title');
 const sheetCloseBtn = document.getElementById('sheet-close-btn');
 const itemFormEl = document.getElementById('item-form');
 const itemNameInputEl = document.getElementById('item-input');
-const memoFieldEl = document.getElementById('memo-field');
 const itemMemoInputEl = document.getElementById('item-memo-input');
 const historySuggestionsEl = document.getElementById('history-suggestions');
 const duplicateHintEl = document.getElementById('duplicate-hint');
@@ -151,8 +177,6 @@ const settingsBtn = document.getElementById('settings-btn');
 const settingsBackdropEl = document.getElementById('settings-backdrop');
 const settingsCloseBtn = document.getElementById('settings-close-btn');
 const settingsUserGroupEl = document.getElementById('settings-user-group');
-const settingsSimpleSectionEl = document.getElementById('settings-simple-section');
-const settingsSimpleGroupEl = document.getElementById('settings-simple-group');
 const settingsHintsGroupEl = document.getElementById('settings-hints-group');
 const settingsAutoDeleteSectionEl = document.getElementById('settings-auto-delete-section');
 const settingsAutoDeleteGroupEl = document.getElementById('settings-auto-delete-group');
@@ -388,22 +412,6 @@ function getSavedUserName() {
 function saveUserName(name) {
   try {
     localStorage.setItem(STORAGE_KEYS.userName, name);
-  } catch {
-    // 無視
-  }
-}
-
-function loadSimpleMode() {
-  try {
-    return localStorage.getItem(STORAGE_KEYS.simpleMode) === 'on';
-  } catch {
-    return false;
-  }
-}
-
-function saveSimpleMode(enabled) {
-  try {
-    localStorage.setItem(STORAGE_KEYS.simpleMode, enabled ? 'on' : 'off');
   } catch {
     // 無視
   }
@@ -837,16 +845,12 @@ function toPlainItemData(item) {
 // ==========================================================================
 // 描画ロジック（全ペイン一括更新 + タブ件数表示）
 // ==========================================================================
-function isUnspecifiedUser() {
+function isMainUser() {
   return getSavedUserName() === '';
 }
 
-function isSimpleModeActive() {
-  return isUnspecifiedUser() && state.simpleMode;
-}
-
 function canEditOrDeleteItem(item) {
-  if (isUnspecifiedUser()) return true;
+  if (isMainUser()) return true;
   const currentUser = getSavedUserName();
   return Boolean(
     currentUser &&
@@ -858,7 +862,7 @@ function canEditOrDeleteItem(item) {
 }
 
 function createItemRowElement(item, { showCategory, isRequest = false }) {
-  const canManage = isUnspecifiedUser();
+  const canManage = isMainUser();
   const canEditOrDelete = canEditOrDeleteItem(item);
   const li = document.createElement('li');
   li.className = item.rejected
@@ -871,7 +875,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
   }
   li.dataset.id = item.id;
 
-  // 1. 左端: 「指定なし」ユーザーのみ承諾・却下・チェックボタンを表示
+  // 1. 左端: メインユーザのみ承諾・却下・チェックボタンを表示
   if (canManage) {
     if (isRequest) {
       const actionsDiv = document.createElement('div');
@@ -959,7 +963,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
     mainDiv.appendChild(categorySpan);
   }
 
-  if (!isSimpleModeActive() && item.memo) {
+  if (item.memo) {
     const isExpanded = state.expandedMemoIds.has(item.id);
     const memoBtn = document.createElement('button');
     memoBtn.type = 'button';
@@ -980,7 +984,7 @@ function createItemRowElement(item, { showCategory, isRequest = false }) {
     mainDiv.appendChild(memoBtn);
   }
 
-  if (!isSimpleModeActive() && item.rejected && item.rejectReason) {
+  if (item.rejected && item.rejectReason) {
     const reasonEl = document.createElement('span');
     reasonEl.className = 'item-reject-reason';
     reasonEl.textContent = `理由：${item.rejectReason}`;
@@ -1027,15 +1031,18 @@ function getAllNormalizedItems() {
     .map(([id, raw]) => normalizeItem(id, raw));
 }
 
-function renderRequestsView(allItems) {
-  const requestItems = allItems
-    .filter((item) => item.pending && !item.rejected && !item.checked)
-    .sort((a, b) => {
-      const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
-      if (pDiff !== 0) return pDiff;
-      return b.createdAt - a.createdAt;
-    });
+function sortActiveByPriority(items) {
+  return items.sort((a, b) => {
+    const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+    if (pDiff !== 0) return pDiff;
+    return b.createdAt - a.createdAt;
+  });
+}
 
+function renderMainRequestsView(allItems) {
+  const requestItems = sortActiveByPriority(
+    allItems.filter((item) => item.pending && !item.rejected && !item.checked)
+  );
   const rejectedItems = allItems
     .filter((item) => item.rejected)
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -1055,9 +1062,6 @@ function renderRequestsView(allItems) {
     rejectedLabelEl.textContent = `却下済み（${rejectedItems.length}件）`;
     rejectedToggleEl.setAttribute('aria-expanded', String(state.rejectedOpen));
     rejectedPanelEl.hidden = !state.rejectedOpen;
-    if (clearRejectedBtn && clearRejectedBtn.parentElement) {
-      clearRejectedBtn.parentElement.hidden = !isUnspecifiedUser();
-    }
 
     if (state.rejectedOpen) {
       const rejectedFrag = document.createDocumentFragment();
@@ -1073,33 +1077,21 @@ function renderRequestsView(allItems) {
   return requestItems.length;
 }
 
-function renderPane(tabName, allItems) {
+function renderMainPane(tabName, allItems) {
   const els = paneEls[tabName];
-
-  // 通常タブ（すべて / 食品 / その他）：承諾済みのみ。シンプルモード時は人物指定なしのみ
-  let scoped = allItems.filter((item) => !item.pending);
-  if (isSimpleModeActive()) {
-    scoped = scoped.filter((item) => item.addedBy === '');
-  }
-
+  const scoped = allItems.filter((item) => !item.pending);
   const filtered =
     tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName);
 
-  const activeItems = filtered
-    .filter((item) => !item.checked && !item.rejected)
-    .sort((a, b) => {
-      const pDiff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
-      if (pDiff !== 0) return pDiff;
-      return b.createdAt - a.createdAt;
-    });
-
+  const activeItems = sortActiveByPriority(
+    filtered.filter((item) => !item.checked && !item.rejected)
+  );
   const completedItems = filtered
     .filter((item) => item.checked && !item.rejected)
     .sort((a, b) => b.createdAt - a.createdAt);
 
   const showCategory = tabName === 'all';
 
-  // 未購入リスト描画
   const activeFrag = document.createDocumentFragment();
   for (const item of activeItems) {
     activeFrag.appendChild(createItemRowElement(item, { showCategory }));
@@ -1107,7 +1099,6 @@ function renderPane(tabName, allItems) {
   els.activeList.replaceChildren(activeFrag);
   els.emptyMessage.hidden = activeItems.length > 0;
 
-  // 購入済みセクション描画
   const isCompletedOpen = Boolean(state.completedOpen[tabName]);
   if (completedItems.length === 0) {
     els.completedSection.hidden = true;
@@ -1117,9 +1108,6 @@ function renderPane(tabName, allItems) {
     els.completedLabel.textContent = `購入済み（${completedItems.length}件）`;
     els.completedToggle.setAttribute('aria-expanded', String(isCompletedOpen));
     els.completedPanel.hidden = !isCompletedOpen;
-    if (els.clearCompletedBtn && els.clearCompletedBtn.parentElement) {
-      els.clearCompletedBtn.parentElement.hidden = !isUnspecifiedUser();
-    }
 
     if (isCompletedOpen) {
       const completedFrag = document.createDocumentFragment();
@@ -1135,22 +1123,122 @@ function renderPane(tabName, allItems) {
   return activeItems.length;
 }
 
-function render() {
-  const allItems = getAllNormalizedItems();
+function renderMemberViews(allItems) {
+  const currentUser = getSavedUserName();
 
-  for (const tabName of TABS) {
-    const count = renderPane(tabName, allItems);
-    const tabBtn = tabButtons.find((btn) => btn.dataset.tab === tabName);
-    if (tabBtn) {
-      tabBtn.textContent =
-        count > 0 ? `${TAB_LABELS[tabName]} (${count})` : TAB_LABELS[tabName];
+  // 1. 「リスト」タブ（メインユーザの「すべて」と同じ内容）
+  const approvedItems = allItems.filter((item) => !item.pending);
+  const activeItems = sortActiveByPriority(
+    approvedItems.filter((item) => !item.checked && !item.rejected)
+  );
+  const completedItems = approvedItems
+    .filter((item) => item.checked && !item.rejected)
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const activeFrag = document.createDocumentFragment();
+  for (const item of activeItems) {
+    activeFrag.appendChild(createItemRowElement(item, { showCategory: true }));
+  }
+  memberActiveListEl.replaceChildren(activeFrag);
+  memberListEmptyEl.hidden = activeItems.length > 0;
+
+  if (completedItems.length === 0) {
+    memberCompletedSectionEl.hidden = true;
+    memberCompletedListEl.replaceChildren();
+  } else {
+    memberCompletedSectionEl.hidden = false;
+    memberCompletedLabelEl.textContent = `購入済み（${completedItems.length}件）`;
+    memberCompletedToggleEl.setAttribute('aria-expanded', String(state.memberCompletedOpen));
+    memberCompletedPanelEl.hidden = !state.memberCompletedOpen;
+
+    if (state.memberCompletedOpen) {
+      const compFrag = document.createDocumentFragment();
+      for (const item of completedItems) {
+        compFrag.appendChild(createItemRowElement(item, { showCategory: true }));
+      }
+      memberCompletedListEl.replaceChildren(compFrag);
+    } else {
+      memberCompletedListEl.replaceChildren();
     }
   }
 
-  const requestCount = renderRequestsView(allItems);
-  const showBadge = !isSimpleModeActive() && requestCount > 0;
-  requestsCountEl.textContent = requestCount > 99 ? '99+' : String(requestCount);
-  requestsCountEl.hidden = !showBadge;
+  // 2. 「要求」タブ（自分が要求したもののみ）
+  const myRequests = sortActiveByPriority(
+    allItems.filter(
+      (item) =>
+        item.pending &&
+        !item.rejected &&
+        !item.checked &&
+        item.addedBy === currentUser
+    )
+  );
+  const myRejected = allItems
+    .filter((item) => item.rejected && item.addedBy === currentUser)
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const reqFrag = document.createDocumentFragment();
+  for (const item of myRequests) {
+    reqFrag.appendChild(createItemRowElement(item, { showCategory: true, isRequest: true }));
+  }
+  memberRequestsListEl.replaceChildren(reqFrag);
+  memberRequestsEmptyEl.hidden = myRequests.length > 0;
+
+  if (myRejected.length === 0) {
+    memberRejectedSectionEl.hidden = true;
+    memberRejectedListEl.replaceChildren();
+  } else {
+    memberRejectedSectionEl.hidden = false;
+    memberRejectedLabelEl.textContent = `却下済み（${myRejected.length}件）`;
+    memberRejectedToggleEl.setAttribute('aria-expanded', String(state.memberRejectedOpen));
+    memberRejectedPanelEl.hidden = !state.memberRejectedOpen;
+
+    if (state.memberRejectedOpen) {
+      const rejFrag = document.createDocumentFragment();
+      for (const item of myRejected) {
+        rejFrag.appendChild(createItemRowElement(item, { showCategory: true }));
+      }
+      memberRejectedListEl.replaceChildren(rejFrag);
+    } else {
+      memberRejectedListEl.replaceChildren();
+    }
+  }
+
+  // サブユーザ用タブの件数表記更新
+  const listTabBtn = memberTabButtons.find((btn) => btn.dataset.memberTab === 'list');
+  const reqTabBtn = memberTabButtons.find((btn) => btn.dataset.memberTab === 'requests');
+  if (listTabBtn) {
+    listTabBtn.textContent =
+      activeItems.length > 0
+        ? `${MEMBER_TAB_LABELS.list} (${activeItems.length})`
+        : MEMBER_TAB_LABELS.list;
+  }
+  if (reqTabBtn) {
+    reqTabBtn.textContent =
+      myRequests.length > 0
+        ? `${MEMBER_TAB_LABELS.requests} (${myRequests.length})`
+        : MEMBER_TAB_LABELS.requests;
+  }
+}
+
+function render() {
+  const allItems = getAllNormalizedItems();
+
+  if (isMainUser()) {
+    for (const tabName of TABS) {
+      const count = renderMainPane(tabName, allItems);
+      const tabBtn = mainTabButtons.find((btn) => btn.dataset.tab === tabName);
+      if (tabBtn) {
+        tabBtn.textContent =
+          count > 0 ? `${TAB_LABELS[tabName]} (${count})` : TAB_LABELS[tabName];
+      }
+    }
+
+    const requestCount = renderMainRequestsView(allItems);
+    requestsCountEl.textContent = requestCount > 99 ? '99+' : String(requestCount);
+    requestsCountEl.hidden = requestCount === 0;
+  } else {
+    renderMemberViews(allItems);
+  }
 
   // シートを開いている間に他端末で変更があった場合も重複判定を最新化
   if (!sheetBackdropEl.hidden) {
@@ -1159,14 +1247,14 @@ function render() {
 }
 
 // ==========================================================================
-// タブ切り替え・要求ビュー切り替え & 滑らか横スライド（3タブ）
+// タブ切り替え・画面切り替え & 滑らか横スライド（メイン3タブ / サブ2タブ）
 // ==========================================================================
-function applyTabPosition(index, animate) {
+function applyTrackPosition(trackEl, indicatorEl, index, animate) {
   const safeIndex = Math.max(0, index);
-  tabTrackEl.classList.toggle('is-animating', animate);
-  tabIndicatorEl.classList.toggle('is-animating', animate);
-  tabTrackEl.style.transform = `translate3d(${-safeIndex * 100}%, 0, 0)`;
-  tabIndicatorEl.style.transform = `translate3d(${safeIndex * 100}%, 0, 0)`;
+  trackEl.classList.toggle('is-animating', animate);
+  indicatorEl.classList.toggle('is-animating', animate);
+  trackEl.style.transform = `translate3d(${-safeIndex * 100}%, 0, 0)`;
+  indicatorEl.style.transform = `translate3d(${safeIndex * 100}%, 0, 0)`;
 }
 
 function setActiveTab(tabName, animate = true) {
@@ -1175,13 +1263,29 @@ function setActiveTab(tabName, animate = true) {
 
   state.activeTab = tabName;
 
-  for (const btn of tabButtons) {
+  for (const btn of mainTabButtons) {
     const isSelected = btn.dataset.tab === tabName;
     btn.classList.toggle('is-active', isSelected);
     btn.setAttribute('aria-selected', String(isSelected));
   }
 
-  applyTabPosition(nextIndex, animate);
+  applyTrackPosition(mainTabTrackEl, mainTabIndicatorEl, nextIndex, animate);
+}
+
+function setMemberTab(tabName, animate = true) {
+  const nextIndex = MEMBER_TABS.indexOf(tabName);
+  if (nextIndex === -1) return;
+
+  state.memberTab = tabName;
+
+  for (const btn of memberTabButtons) {
+    const isSelected = btn.dataset.memberTab === tabName;
+    btn.classList.toggle('is-active', isSelected);
+    btn.setAttribute('aria-selected', String(isSelected));
+  }
+
+  applyTrackPosition(memberTabTrackEl, memberTabIndicatorEl, nextIndex, animate);
+  updateFabVisibility();
 }
 
 function applyHintsUI() {
@@ -1189,179 +1293,190 @@ function applyHintsUI() {
   itemNameInputEl.placeholder = state.showHints ? '例：牛乳' : '';
   itemMemoInputEl.placeholder = state.showHints ? '例：低脂肪じゃない方、2本など' : '';
   confirmReasonInputEl.placeholder = state.showHints ? '却下理由（任意）' : '';
-
-  const canManage = isUnspecifiedUser();
-
-  if (allPaneGuideEl) {
-    if (isSimpleModeActive()) {
-      allPaneGuideEl.textContent =
-        '自分専用のリスト（人物「指定なし」のみ）を表示中です。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。';
-    } else if (canManage) {
-      allPaneGuideEl.textContent =
-        'すべてのジャンルのリストです。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。設定でシンプルモードにすると自分専用のリストとしても使えます。';
-    } else {
-      allPaneGuideEl.textContent =
-        'すべてのジャンルのリストです。右下の「＋」から追加した項目はまず右上の通知（要求）に入ります。';
-    }
-  }
-
-  if (foodPaneGuideEl) {
-    foodPaneGuideEl.textContent = canManage
-      ? 'ここは「食品」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。'
-      : 'ここは「食品」のみを表示しています。';
-  }
-
-  if (dailyPaneGuideEl) {
-    dailyPaneGuideEl.textContent = canManage
-      ? 'ここは「その他」のみを表示しています。左の丸で購入済み、鉛筆アイコンで編集、×で削除できます。'
-      : 'ここは「その他」のみを表示しています。';
-  }
-
-  if (requestsPaneGuideEl) {
-    requestsPaneGuideEl.textContent = canManage
-      ? 'ここにあるものは保留されている要求です。「承諾」するとリストに追加され、「却下」すると下の却下済みへ移動します。鉛筆アイコンで編集もできます。'
-      : 'ここにあるものは保留されている要求です。承諾されると買い物リストに追加されます。自分の要求は鉛筆で編集、×で削除できます。';
-  }
 }
 
-function applyViewUI() {
-  const simpleActive = isSimpleModeActive();
-  if (simpleActive && state.view === 'requests') {
+function updateFabVisibility() {
+  const mainUser = isMainUser();
+  const showFab = mainUser ? state.view === 'list' : state.memberTab === 'requests';
+  addBtn.hidden = !showFab;
+  fabHintEl.hidden = !showFab;
+  fabHintEl.textContent = mainUser ? 'ここからリストを追加 ↓' : 'ここから要求を追加 ↓';
+}
+
+function applyRoleAndViewUI() {
+  const mainUser = isMainUser();
+  if (!mainUser) {
     state.view = 'list';
   }
 
-  const isRequests = !simpleActive && state.view === 'requests';
-  requestsOpenBtn.hidden = simpleActive;
-  listTopBarEl.hidden = isRequests;
-  listAreaEl.hidden = isRequests;
-  requestsTopBarEl.hidden = !isRequests;
-  requestsViewEl.hidden = !isRequests;
+  const isMainRequests = mainUser && state.view === 'requests';
+
+  requestsOpenBtn.hidden = !mainUser;
+  mainTabsBarEl.hidden = !mainUser;
+  memberTabsBarEl.hidden = mainUser;
+
+  listTopBarEl.hidden = isMainRequests;
+  mainListAreaEl.hidden = !mainUser || isMainRequests;
+  memberListAreaEl.hidden = mainUser;
+
+  requestsTopBarEl.hidden = !isMainRequests;
+  requestsViewEl.hidden = !isMainRequests;
 
   if (themeColorMeta) {
-    themeColorMeta.setAttribute('content', isRequests ? '#F1F3F4' : '#202124');
+    themeColorMeta.setAttribute('content', isMainRequests ? '#F1F3F4' : '#202124');
   }
-}
 
-function applySimpleModeUI() {
-  simpleModeBadgeEl.hidden = !isSimpleModeActive();
-  applyViewUI();
-  applyTabPosition(TABS.indexOf(state.activeTab), false);
+  if (mainUser) {
+    applyTrackPosition(mainTabTrackEl, mainTabIndicatorEl, TABS.indexOf(state.activeTab), false);
+  } else {
+    applyTrackPosition(
+      memberTabTrackEl,
+      memberTabIndicatorEl,
+      MEMBER_TABS.indexOf(state.memberTab),
+      false
+    );
+  }
+
+  updateFabVisibility();
   applyHintsUI();
 }
 
 requestsOpenBtn.addEventListener('click', () => {
-  if (isSimpleModeActive()) return;
+  if (!isMainUser()) return;
   state.view = 'requests';
-  applyViewUI();
+  applyRoleAndViewUI();
   render();
 });
 
 requestsBackBtn.addEventListener('click', () => {
   state.view = 'list';
-  applyViewUI();
+  applyRoleAndViewUI();
   render();
 });
 
-for (const btn of tabButtons) {
+for (const btn of mainTabButtons) {
   btn.addEventListener('click', () => {
     setActiveTab(btn.dataset.tab, true);
   });
 }
 
-let dragStartX = 0;
-let dragStartY = 0;
-let dragStartTime = 0;
-let dragLastDx = 0;
-let dragDirection = null; // null | 'horizontal' | 'vertical'
-
-listAreaEl.addEventListener(
-  'touchstart',
-  (e) => {
-    if (
-      !sheetBackdropEl.hidden ||
-      !confirmBackdropEl.hidden ||
-      !settingsBackdropEl.hidden ||
-      e.touches.length !== 1
-    ) {
-      return;
-    }
-    dragStartX = e.touches[0].clientX;
-    dragStartY = e.touches[0].clientY;
-    dragStartTime = Date.now();
-    dragLastDx = 0;
-    dragDirection = null;
-  },
-  { passive: true }
-);
-
-listAreaEl.addEventListener(
-  'touchmove',
-  (e) => {
-    if (dragStartTime === 0 || e.touches.length !== 1) return;
-
-    const dx = e.touches[0].clientX - dragStartX;
-    const dy = e.touches[0].clientY - dragStartY;
-
-    if (dragDirection === null) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      dragDirection = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'horizontal' : 'vertical';
-    }
-
-    if (dragDirection !== 'horizontal') return;
-
-    // 横スライド中は縦スクロールを止めて滑らかに指へ追従
-    e.preventDefault();
-    dragLastDx = dx;
-
-    const currentIndex = TABS.indexOf(state.activeTab);
-    const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
-
-    // 端のタブで外側へ引っ張ったときは抵抗感を付ける
-    const isAtEdge =
-      (currentIndex === 0 && dx > 0) ||
-      (currentIndex === TABS.length - 1 && dx < 0);
-    const effectiveDx = isAtEdge ? dx * 0.25 : dx;
-
-    tabTrackEl.classList.remove('is-animating');
-    tabIndicatorEl.classList.remove('is-animating');
-    tabTrackEl.style.transform = `translate3d(${-currentIndex * paneWidth + effectiveDx}px, 0, 0)`;
-
-    const rawIndicator = (currentIndex - effectiveDx / paneWidth) * 100;
-    const clampedIndicator = Math.max(0, Math.min((TABS.length - 1) * 100, rawIndicator));
-    tabIndicatorEl.style.transform = `translate3d(${clampedIndicator}%, 0, 0)`;
-  },
-  { passive: false }
-);
-
-function finishSwipe() {
-  if (dragStartTime === 0) return;
-  const wasHorizontal = dragDirection === 'horizontal';
-  const dx = dragLastDx;
-  const elapsed = Date.now() - dragStartTime;
-
-  dragStartTime = 0;
-  dragDirection = null;
-  dragLastDx = 0;
-
-  if (!wasHorizontal) return;
-
-  const currentIndex = TABS.indexOf(state.activeTab);
-  const paneWidth = listAreaEl.clientWidth || window.innerWidth || 1;
-  const isFastFlick = Math.abs(dx) > 36 && elapsed < 260;
-  const isFarEnough = Math.abs(dx) > paneWidth * 0.22;
-
-  let nextIndex = currentIndex;
-  if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < TABS.length - 1) {
-    nextIndex = currentIndex + 1;
-  } else if ((isFastFlick || isFarEnough) && dx > 0 && currentIndex > 0) {
-    nextIndex = currentIndex - 1;
-  }
-
-  setActiveTab(TABS[nextIndex], true);
+for (const btn of memberTabButtons) {
+  btn.addEventListener('click', () => {
+    setMemberTab(btn.dataset.memberTab, true);
+  });
 }
 
-listAreaEl.addEventListener('touchend', finishSwipe, { passive: true });
-listAreaEl.addEventListener('touchcancel', finishSwipe, { passive: true });
+function attachSwipeHandler({ viewportEl, trackEl, indicatorEl, tabs, getActiveTab, onSelectTab }) {
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartTime = 0;
+  let dragLastDx = 0;
+  let dragDirection = null;
+
+  viewportEl.addEventListener(
+    'touchstart',
+    (e) => {
+      if (
+        !sheetBackdropEl.hidden ||
+        !confirmBackdropEl.hidden ||
+        !settingsBackdropEl.hidden ||
+        e.touches.length !== 1
+      ) {
+        return;
+      }
+      dragStartX = e.touches[0].clientX;
+      dragStartY = e.touches[0].clientY;
+      dragStartTime = Date.now();
+      dragLastDx = 0;
+      dragDirection = null;
+    },
+    { passive: true }
+  );
+
+  viewportEl.addEventListener(
+    'touchmove',
+    (e) => {
+      if (dragStartTime === 0 || e.touches.length !== 1) return;
+
+      const dx = e.touches[0].clientX - dragStartX;
+      const dy = e.touches[0].clientY - dragStartY;
+
+      if (dragDirection === null) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        dragDirection = Math.abs(dx) > Math.abs(dy) * 1.1 ? 'horizontal' : 'vertical';
+      }
+
+      if (dragDirection !== 'horizontal') return;
+
+      e.preventDefault();
+      dragLastDx = dx;
+
+      const currentIndex = tabs.indexOf(getActiveTab());
+      const paneWidth = viewportEl.clientWidth || window.innerWidth || 1;
+      const isAtEdge =
+        (currentIndex === 0 && dx > 0) ||
+        (currentIndex === tabs.length - 1 && dx < 0);
+      const effectiveDx = isAtEdge ? dx * 0.25 : dx;
+
+      trackEl.classList.remove('is-animating');
+      indicatorEl.classList.remove('is-animating');
+      trackEl.style.transform = `translate3d(${-currentIndex * paneWidth + effectiveDx}px, 0, 0)`;
+
+      const rawIndicator = (currentIndex - effectiveDx / paneWidth) * 100;
+      const clampedIndicator = Math.max(0, Math.min((tabs.length - 1) * 100, rawIndicator));
+      indicatorEl.style.transform = `translate3d(${clampedIndicator}%, 0, 0)`;
+    },
+    { passive: false }
+  );
+
+  function finishSwipe() {
+    if (dragStartTime === 0) return;
+    const wasHorizontal = dragDirection === 'horizontal';
+    const dx = dragLastDx;
+    const elapsed = Date.now() - dragStartTime;
+
+    dragStartTime = 0;
+    dragDirection = null;
+    dragLastDx = 0;
+
+    if (!wasHorizontal) return;
+
+    const currentIndex = tabs.indexOf(getActiveTab());
+    const paneWidth = viewportEl.clientWidth || window.innerWidth || 1;
+    const isFastFlick = Math.abs(dx) > 36 && elapsed < 260;
+    const isFarEnough = Math.abs(dx) > paneWidth * 0.22;
+
+    let nextIndex = currentIndex;
+    if ((isFastFlick || isFarEnough) && dx < 0 && currentIndex < tabs.length - 1) {
+      nextIndex = currentIndex + 1;
+    } else if ((isFastFlick || isFarEnough) && dx > 0 && currentIndex > 0) {
+      nextIndex = currentIndex - 1;
+    }
+
+    onSelectTab(tabs[nextIndex], true);
+  }
+
+  viewportEl.addEventListener('touchend', finishSwipe, { passive: true });
+  viewportEl.addEventListener('touchcancel', finishSwipe, { passive: true });
+}
+
+attachSwipeHandler({
+  viewportEl: mainListAreaEl,
+  trackEl: mainTabTrackEl,
+  indicatorEl: mainTabIndicatorEl,
+  tabs: TABS,
+  getActiveTab: () => state.activeTab,
+  onSelectTab: setActiveTab
+});
+
+attachSwipeHandler({
+  viewportEl: memberListAreaEl,
+  trackEl: memberTabTrackEl,
+  indicatorEl: memberTabIndicatorEl,
+  tabs: MEMBER_TABS,
+  getActiveTab: () => state.memberTab,
+  onSelectTab: setMemberTab
+});
 
 // ==========================================================================
 // ボトムシート（追加・編集・続けて追加・重複チェック・キーボード対応）
@@ -1409,9 +1524,6 @@ function updateDuplicateHint() {
   for (const [id, raw] of Object.entries(state.items)) {
     if (!raw || raw.checked || raw.rejected) continue;
     if (state.editingId && id === state.editingId) continue;
-    if (isSimpleModeActive() && (raw.pending || (typeof raw.addedBy === 'string' && raw.addedBy.trim()))) {
-      continue;
-    }
     if (normalizeNameForCompare(raw.name) === target) {
       foundType = raw.pending ? 'request' : 'active';
       if (foundType === 'active') break;
@@ -1540,10 +1652,9 @@ function resetAddFormFields() {
 
 function openAddSheet() {
   state.editingId = null;
-  sheetTitleEl.textContent = '項目を追加';
+  sheetTitleEl.textContent = isMainUser() ? '項目を追加' : '要求を追加';
   sheetSubmitBtn.textContent = '追加';
   sheetContinueBtn.hidden = false;
-  memoFieldEl.hidden = isSimpleModeActive();
   clearSheetFeedback();
   resetAddFormFields();
 
@@ -1561,7 +1672,6 @@ function openEditSheet(id) {
   sheetTitleEl.textContent = '項目を編集';
   sheetSubmitBtn.textContent = '保存';
   sheetContinueBtn.hidden = true;
-  memoFieldEl.hidden = isSimpleModeActive();
   clearSheetFeedback();
   committedReadingBuffer = '';
   currentCompositionKana = '';
@@ -1594,10 +1704,7 @@ async function submitSheet({ keepOpen = false } = {}) {
   }
 
   const editingId = state.editingId;
-  const existingRaw = editingId ? state.items[editingId] : null;
-  const memo = isSimpleModeActive()
-    ? (existingRaw && typeof existingRaw.memo === 'string' ? existingRaw.memo : '')
-    : itemMemoInputEl.value.trim();
+  const memo = itemMemoInputEl.value.trim();
   const category = getChipValue('category') || 'food';
   const priority = getChipValue('priority') || 'urgent';
   const addedBy = getSavedUserName();
@@ -1683,13 +1790,6 @@ function renderSettingsUserSelection(value) {
   }
 }
 
-function renderSettingsSimpleSelection(enabled) {
-  const target = enabled ? 'on' : 'off';
-  for (const chip of settingsSimpleGroupEl.querySelectorAll('.chip')) {
-    chip.setAttribute('aria-checked', String(chip.dataset.value === target));
-  }
-}
-
 function renderSettingsHintsSelection(enabled) {
   const target = enabled ? 'on' : 'off';
   for (const chip of settingsHintsGroupEl.querySelectorAll('.chip')) {
@@ -1705,14 +1805,11 @@ function renderSettingsAutoDeleteSelection(enabled) {
 }
 
 function updateSettingsVisibility() {
-  const isUnspecified = isUnspecifiedUser();
-  settingsSimpleSectionEl.hidden = !isUnspecified;
-  settingsAutoDeleteSectionEl.hidden = !isUnspecified;
+  settingsAutoDeleteSectionEl.hidden = !isMainUser();
 }
 
 function openSettingsDialog() {
   renderSettingsUserSelection(getSavedUserName());
-  renderSettingsSimpleSelection(state.simpleMode);
   renderSettingsHintsSelection(state.showHints);
   renderSettingsAutoDeleteSelection(state.autoDelete);
   updateSettingsVisibility();
@@ -1739,22 +1836,11 @@ settingsUserGroupEl.addEventListener('click', (e) => {
   saveUserName(value);
   renderSettingsUserSelection(value);
   updateSettingsVisibility();
-  applySimpleModeUI();
+  applyRoleAndViewUI();
   render();
   if (value === '' && state.autoDelete) {
     runAutoDeleteIfNeeded();
   }
-});
-
-settingsSimpleGroupEl.addEventListener('click', (e) => {
-  const chip = e.target.closest('.chip');
-  if (!chip) return;
-  const enabled = chip.dataset.value === 'on';
-  state.simpleMode = enabled;
-  saveSimpleMode(enabled);
-  renderSettingsSimpleSelection(enabled);
-  applySimpleModeUI();
-  render();
 });
 
 settingsHintsGroupEl.addEventListener('click', (e) => {
@@ -1843,9 +1929,9 @@ document.addEventListener('keydown', (e) => {
     closeSettingsDialog();
   } else if (!sheetBackdropEl.hidden) {
     closeSheet();
-  } else if (state.view === 'requests') {
+  } else if (isMainUser() && state.view === 'requests') {
     state.view = 'list';
-    applyViewUI();
+    applyRoleAndViewUI();
     render();
   }
 });
@@ -1903,8 +1989,8 @@ async function handleListClick(e) {
     return;
   }
 
-  // 承諾・却下・チェックは「指定なし」ユーザーのみ許可
-  if (!isUnspecifiedUser()) return;
+  // 承諾・却下・チェックはメインユーザのみ許可
+  if (!isMainUser()) return;
 
   if (action === 'approve') {
     const backup = toPlainItemData(item);
@@ -1978,11 +2064,8 @@ for (const tabName of TABS) {
   });
 
   els.clearCompletedBtn.addEventListener('click', () => {
-    if (!isUnspecifiedUser()) return;
-    let scoped = getAllNormalizedItems().filter((item) => !item.pending);
-    if (isSimpleModeActive()) {
-      scoped = scoped.filter((item) => item.addedBy === '');
-    }
+    if (!isMainUser()) return;
+    const scoped = getAllNormalizedItems().filter((item) => !item.pending);
     const targetCompleted = (
       tabName === 'all' ? scoped : scoped.filter((item) => item.category === tabName)
     ).filter((item) => item.checked && !item.rejected);
@@ -2008,7 +2091,23 @@ for (const tabName of TABS) {
   });
 }
 
-// 要求ビューのイベント登録
+// サブユーザ用ビューのイベント登録
+memberActiveListEl.addEventListener('click', handleListClick);
+memberCompletedListEl.addEventListener('click', handleListClick);
+memberRequestsListEl.addEventListener('click', handleListClick);
+memberRejectedListEl.addEventListener('click', handleListClick);
+
+memberCompletedToggleEl.addEventListener('click', () => {
+  state.memberCompletedOpen = !state.memberCompletedOpen;
+  render();
+});
+
+memberRejectedToggleEl.addEventListener('click', () => {
+  state.memberRejectedOpen = !state.memberRejectedOpen;
+  render();
+});
+
+// メインユーザ用 要求ビューのイベント登録
 requestsListEl.addEventListener('click', handleListClick);
 rejectedListEl.addEventListener('click', handleListClick);
 
@@ -2018,7 +2117,7 @@ rejectedToggleEl.addEventListener('click', () => {
 });
 
 clearRejectedBtn.addEventListener('click', () => {
-  if (!isUnspecifiedUser()) return;
+  if (!isMainUser()) return;
   const targetRejected = getAllNormalizedItems().filter((item) => item.rejected);
 
   if (targetRejected.length === 0) return;
@@ -2199,10 +2298,10 @@ snackbarEl.addEventListener('touchend', finishSnackbarSwipe, { passive: true });
 snackbarEl.addEventListener('touchcancel', finishSnackbarSwipe, { passive: true });
 
 // ==========================================================================
-// 3日経過した購入済み・却下済みの自動削除（人物「指定なし」専用）
+// 3日経過した購入済み・却下済みの自動削除（メインユーザ専用）
 // ==========================================================================
 async function runAutoDeleteIfNeeded() {
-  if (!isUnspecifiedUser() || !state.autoDelete || state.isRunningAutoDelete) return;
+  if (!isMainUser() || !state.autoDelete || state.isRunningAutoDelete) return;
 
   const now = Date.now();
   const expiredIds = [];
@@ -2238,10 +2337,9 @@ document.addEventListener('visibilitychange', () => {
 // ==========================================================================
 // 起動・Service Worker 登録
 // ==========================================================================
-state.simpleMode = loadSimpleMode();
 state.showHints = loadShowHints();
 state.autoDelete = loadAutoDelete();
-applySimpleModeUI();
+applyRoleAndViewUI();
 updateStatusBanner();
 
 store.subscribe((data, isFromCache = false) => {
