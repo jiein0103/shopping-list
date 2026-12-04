@@ -94,7 +94,8 @@ const sheetBackdropEl = document.getElementById('sheet-backdrop');
 const sheetTitleEl = document.getElementById('sheet-title');
 const sheetCloseBtn = document.getElementById('sheet-close-btn');
 const itemFormEl = document.getElementById('item-form');
-const itemNameInputEl = document.getElementById('item-name-input');
+const itemNameInputEl = document.getElementById('item-input');
+const itemMemoInputEl = document.getElementById('item-memo-input');
 const historySuggestionsEl = document.getElementById('history-suggestions');
 const duplicateHintEl = document.getElementById('duplicate-hint');
 const sheetFeedbackEl = document.getElementById('sheet-feedback');
@@ -356,9 +357,191 @@ function normalizeNameForCompare(name) {
     .replace(/\s+/g, '');
 }
 
+function toHiragana(str) {
+  return String(str || '').replace(/[\u30A1-\u30F6]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0x60)
+  );
+}
+
+// 買い物でよく使われる漢字の読み推定テーブル（長い語を先に配置）
+const KANJI_READING_MAP = [
+  ['洗濯洗剤', 'せんたくせんざい'],
+  ['食器用洗剤', 'しょっきようせんざい'],
+  ['日焼け止め', 'ひやけどめ'],
+  ['ほうれん草', 'ほうれんそう'],
+  ['歯磨き粉', 'はみがきこ'],
+  ['歯ブラシ', 'はぶらし'],
+  ['料理酒', 'りょうりしゅ'],
+  ['小麦粉', 'こむぎこ'],
+  ['片栗粉', 'かたくりこ'],
+  ['ごま油', 'ごまあぶら'],
+  ['胡麻油', 'ごまあぶら'],
+  ['柔軟剤', 'じゅうなんざい'],
+  ['漂白剤', 'ひょうはくざい'],
+  ['消臭剤', 'しょうしゅうざい'],
+  ['化粧水', 'けしょうすい'],
+  ['ゴミ袋', 'ごみぶくろ'],
+  ['食パン', 'しょくぱん'],
+  ['小松菜', 'こまつな'],
+  ['油揚げ', 'あぶらあげ'],
+  ['厚揚げ', 'あつあげ'],
+  ['玉ねぎ', 'たまねぎ'],
+  ['玉葱', 'たまねぎ'],
+  ['長ねぎ', 'ながねぎ'],
+  ['長葱', 'ながねぎ'],
+  ['ひき肉', 'ひきにく'],
+  ['挽肉', 'ひきにく'],
+  ['梅干し', 'うめぼし'],
+  ['お菓子', 'おかし'],
+  ['牛乳', 'ぎゅうにゅう'],
+  ['牛肉', 'ぎゅうにく'],
+  ['豚肉', 'ぶたにく'],
+  ['鶏肉', 'とりにく'],
+  ['人参', 'にんじん'],
+  ['大根', 'だいこん'],
+  ['白菜', 'はくさい'],
+  ['水菜', 'みずな'],
+  ['豆腐', 'とうふ'],
+  ['納豆', 'なっとう'],
+  ['玉子', 'たまご'],
+  ['醤油', 'しょうゆ'],
+  ['味噌', 'みそ'],
+  ['砂糖', 'さとう'],
+  ['味醂', 'みりん'],
+  ['お茶', 'おちゃ'],
+  ['緑茶', 'りょくちゃ'],
+  ['麦茶', 'むぎちゃ'],
+  ['紅茶', 'こうちゃ'],
+  ['お米', 'おこめ'],
+  ['海苔', 'のり'],
+  ['漬物', 'つけもの'],
+  ['海老', 'えび'],
+  ['林檎', 'りんご'],
+  ['蜜柑', 'みかん'],
+  ['葡萄', 'ぶどう'],
+  ['野菜', 'やさい'],
+  ['果物', 'くだもの'],
+  ['洗剤', 'せんざい'],
+  ['石鹸', 'せっけん'],
+  ['綿棒', 'めんぼう'],
+  ['電池', 'でんち'],
+  ['電球', 'でんきゅう'],
+  ['食器', 'しょっき'],
+  ['洗濯', 'せんたく'],
+  ['掃除', 'そうじ'],
+  ['乳液', 'にゅうえき'],
+  ['卵', 'たまご'],
+  ['塩', 'しお'],
+  ['酢', 'す'],
+  ['油', 'あぶら'],
+  ['米', 'こめ'],
+  ['水', 'みず'],
+  ['氷', 'こおり'],
+  ['鮭', 'さけ'],
+  ['鯖', 'さば'],
+  ['魚', 'さかな'],
+  ['苺', 'いちご'],
+  ['梨', 'なし'],
+  ['桃', 'もも'],
+  ['鶏', 'とり'],
+  ['鳥', 'とり'],
+  ['豚', 'ぶた'],
+  ['牛', 'ぎゅう'],
+  ['肉', 'にく'],
+  ['酒', 'さけ'],
+  ['茶', 'ちゃ'],
+  ['袋', 'ぶくろ'],
+  ['粉', 'こ'],
+  ['風呂', 'ふろ']
+];
+
+// 初回からでもひらがな予測が効く定番品リスト（過去履歴が常に優先される）
+const DEFAULT_SUGGESTIONS = [
+  { name: '牛乳', reading: 'ぎゅうにゅう' },
+  { name: '卵', reading: 'たまご' },
+  { name: '食パン', reading: 'しょくぱん' },
+  { name: '納豆', reading: 'なっとう' },
+  { name: '豆腐', reading: 'とうふ' },
+  { name: 'ヨーグルト', reading: 'よーぐると' },
+  { name: 'チーズ', reading: 'ちーず' },
+  { name: 'バター', reading: 'ばたー' },
+  { name: 'もやし', reading: 'もやし' },
+  { name: '玉ねぎ', reading: 'たまねぎ' },
+  { name: '人参', reading: 'にんじん' },
+  { name: 'じゃがいも', reading: 'じゃがいも' },
+  { name: 'キャベツ', reading: 'きゃべつ' },
+  { name: 'レタス', reading: 'れたす' },
+  { name: 'トマト', reading: 'とまと' },
+  { name: 'きゅうり', reading: 'きゅうり' },
+  { name: '大根', reading: 'だいこん' },
+  { name: '白菜', reading: 'はくさい' },
+  { name: '小松菜', reading: 'こまつな' },
+  { name: 'ほうれん草', reading: 'ほうれんそう' },
+  { name: '長ねぎ', reading: 'ながねぎ' },
+  { name: 'きのこ', reading: 'きのこ' },
+  { name: 'バナナ', reading: 'ばなな' },
+  { name: 'りんご', reading: 'りんご' },
+  { name: 'みかん', reading: 'みかん' },
+  { name: '豚肉', reading: 'ぶたにく' },
+  { name: '鶏肉', reading: 'とりにく' },
+  { name: '牛肉', reading: 'ぎゅうにく' },
+  { name: 'ひき肉', reading: 'ひきにく' },
+  { name: 'ウインナー', reading: 'ういんなー' },
+  { name: 'ベーコン', reading: 'べーこん' },
+  { name: 'ハム', reading: 'はむ' },
+  { name: 'お米', reading: 'おこめ' },
+  { name: '醤油', reading: 'しょうゆ' },
+  { name: '味噌', reading: 'みそ' },
+  { name: 'マヨネーズ', reading: 'まよねーず' },
+  { name: 'ケチャップ', reading: 'けちゃっぷ' },
+  { name: '砂糖', reading: 'さとう' },
+  { name: '塩', reading: 'しお' },
+  { name: 'お茶', reading: 'おちゃ' },
+  { name: '水', reading: 'みず' },
+  { name: 'トイレットペーパー', reading: 'といれっとぺーぱー' },
+  { name: 'ティッシュ', reading: 'てぃっしゅ' },
+  { name: 'キッチンペーパー', reading: 'きっちんぺーぱー' },
+  { name: 'ラップ', reading: 'らっぷ' },
+  { name: 'アルミホイル', reading: 'あるみほいる' },
+  { name: 'ゴミ袋', reading: 'ごみぶくろ' },
+  { name: '洗濯洗剤', reading: 'せんたくせんざい' },
+  { name: '食器用洗剤', reading: 'しょっきようせんざい' },
+  { name: '柔軟剤', reading: 'じゅうなんざい' },
+  { name: 'シャンプー', reading: 'しゃんぷー' },
+  { name: 'ボディソープ', reading: 'ぼでぃそーぷ' },
+  { name: '歯磨き粉', reading: 'はみがきこ' },
+  { name: '歯ブラシ', reading: 'はぶらし' }
+];
+
+function inferReading(text) {
+  let result = normalizeNameForCompare(text);
+  for (const [kanji, reading] of KANJI_READING_MAP) {
+    if (result.includes(kanji)) {
+      result = result.split(kanji).join(reading);
+    }
+  }
+  return toHiragana(result);
+}
+
 function getHistoryList() {
   const saved = loadJsonStorage(STORAGE_KEYS.history);
-  return Array.isArray(saved) ? saved.filter((v) => typeof v === 'string' && v.trim()) : [];
+  if (!Array.isArray(saved)) return [];
+
+  const list = [];
+  for (const entry of saved) {
+    if (typeof entry === 'string' && entry.trim()) {
+      const name = entry.trim();
+      list.push({ name, reading: inferReading(name) });
+    } else if (entry && typeof entry.name === 'string' && entry.name.trim()) {
+      const name = entry.name.trim();
+      const reading =
+        typeof entry.reading === 'string' && entry.reading.trim()
+          ? toHiragana(normalizeNameForCompare(entry.reading))
+          : inferReading(name);
+      list.push({ name, reading });
+    }
+  }
+  return list;
 }
 
 function hideHistorySuggestions() {
@@ -367,21 +550,60 @@ function hideHistorySuggestions() {
 }
 
 function updateHistorySuggestions() {
-  const query = normalizeNameForCompare(itemNameInputEl.value);
+  const rawQuery = normalizeNameForCompare(itemNameInputEl.value);
+  const query = toHiragana(rawQuery);
   if (!query) {
     hideHistorySuggestions();
     return;
   }
 
-  const matches = [];
-  for (const name of getHistoryList()) {
-    const normalized = normalizeNameForCompare(name);
-    if (!normalized || normalized === query) continue;
-    if (normalized.includes(query)) {
-      matches.push(name);
-      if (matches.length >= 4) break;
+  const historyEntries = getHistoryList();
+  const prefixMatches = [];
+  const partialMatches = [];
+  const seen = new Set();
+
+  function evaluateEntry(entry, allowPartial) {
+    const normalizedName = toHiragana(normalizeNameForCompare(entry.name));
+    if (!normalizedName || normalizedName === query || seen.has(normalizedName)) return;
+
+    const reading = entry.reading || inferReading(entry.name);
+    const inferred = inferReading(entry.name);
+
+    const isPrefix =
+      normalizedName.startsWith(query) ||
+      reading.startsWith(query) ||
+      inferred.startsWith(query);
+
+    if (isPrefix) {
+      seen.add(normalizedName);
+      prefixMatches.push(entry.name);
+      return;
+    }
+
+    if (
+      allowPartial &&
+      (normalizedName.includes(query) ||
+        reading.includes(query) ||
+        inferred.includes(query))
+    ) {
+      seen.add(normalizedName);
+      partialMatches.push(entry.name);
     }
   }
+
+  // 1. 過去の登録履歴を最優先で検索
+  for (const entry of historyEntries) {
+    evaluateEntry(entry, true);
+  }
+
+  // 2. 候補が4件未満なら定番品リストからも補完
+  if (prefixMatches.length + partialMatches.length < 4) {
+    for (const entry of DEFAULT_SUGGESTIONS) {
+      evaluateEntry(entry, false);
+    }
+  }
+
+  const matches = [...prefixMatches, ...partialMatches].slice(0, 4);
 
   if (matches.length === 0) {
     hideHistorySuggestions();
@@ -401,18 +623,43 @@ function updateHistorySuggestions() {
   historySuggestionsEl.hidden = false;
 }
 
-function recordNameHistory(newNames) {
-  const incoming = Array.isArray(newNames) ? newNames : [newNames];
+function recordNameHistory(newEntries) {
+  const incoming = Array.isArray(newEntries) ? newEntries : [newEntries];
+  const existing = getHistoryList();
   const merged = [];
-  const seen = new Set();
+  const seen = new Map();
 
-  for (const raw of [...incoming, ...getHistoryList()]) {
-    const trimmed = typeof raw === 'string' ? raw.trim() : '';
-    if (!trimmed) continue;
-    const key = normalizeNameForCompare(trimmed);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    merged.push(trimmed);
+  for (const raw of [...incoming, ...existing]) {
+    const name =
+      typeof raw === 'string'
+        ? raw.trim()
+        : raw && typeof raw.name === 'string'
+          ? raw.name.trim()
+          : '';
+    if (!name) continue;
+
+    const key = normalizeNameForCompare(name);
+    if (!key) continue;
+
+    const explicitReading =
+      raw && typeof raw === 'object' && typeof raw.reading === 'string' && raw.reading.trim()
+        ? toHiragana(normalizeNameForCompare(raw.reading))
+        : '';
+
+    if (seen.has(key)) {
+      // 既存に読みが補完されていれば引き継ぐ
+      const idx = seen.get(key);
+      if (!merged[idx].reading && explicitReading) {
+        merged[idx].reading = explicitReading;
+      }
+      continue;
+    }
+
+    seen.set(key, merged.length);
+    merged.push({
+      name,
+      reading: explicitReading || inferReading(name)
+    });
     if (merged.length >= MAX_HISTORY_ITEMS) break;
   }
 
@@ -424,10 +671,12 @@ function normalizeItem(id, raw) {
   const priority =
     raw.priority === 'urgent' || raw.priority === 'cheap' ? raw.priority : 'anytime';
   const addedBy = typeof raw.addedBy === 'string' ? raw.addedBy.trim() : '';
+  const memo = typeof raw.memo === 'string' ? raw.memo.trim() : '';
 
   return {
     id,
     name: typeof raw.name === 'string' ? raw.name : '',
+    memo,
     category,
     priority,
     addedBy,
@@ -439,6 +688,7 @@ function normalizeItem(id, raw) {
 function toPlainItemData(item) {
   return {
     name: item.name,
+    memo: item.memo || '',
     category: item.category,
     priority: item.priority,
     addedBy: item.addedBy,
@@ -495,11 +745,27 @@ function createItemRowElement(item, showCategory) {
 
   mainDiv.appendChild(nameRow);
 
-  if (showCategory) {
-    const categorySpan = document.createElement('span');
-    categorySpan.className = 'item-category';
-    categorySpan.textContent = CATEGORY_LABELS[item.category];
-    mainDiv.appendChild(categorySpan);
+  if (showCategory || item.memo) {
+    const subRow = document.createElement('div');
+    subRow.className = 'item-sub-row';
+
+    if (showCategory) {
+      const categorySpan = document.createElement('span');
+      categorySpan.className = 'item-category';
+      categorySpan.textContent = item.memo
+        ? `${CATEGORY_LABELS[item.category]}・`
+        : CATEGORY_LABELS[item.category];
+      subRow.appendChild(categorySpan);
+    }
+
+    if (item.memo) {
+      const memoSpan = document.createElement('span');
+      memoSpan.className = 'item-memo';
+      memoSpan.textContent = item.memo;
+      subRow.appendChild(memoSpan);
+    }
+
+    mainDiv.appendChild(subRow);
   }
 
   li.appendChild(mainDiv);
@@ -830,26 +1096,49 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('scroll', syncSheetViewport);
 }
 
+// IME 変換前のひらがな読みを自動記録（独自の漢字でも次回からひらがな検索可能にする）
+let currentCompositionKana = '';
+let committedReadingBuffer = '';
+
+itemNameInputEl.addEventListener('compositionstart', () => {
+  currentCompositionKana = '';
+});
+
+itemNameInputEl.addEventListener('compositionupdate', (e) => {
+  const text = toHiragana(normalizeNameForCompare(e.data || ''));
+  if (text && /^[\u3041-\u3096ーa-z0-9]+$/.test(text)) {
+    currentCompositionKana = text;
+  }
+});
+
+itemNameInputEl.addEventListener('compositionend', () => {
+  if (currentCompositionKana) {
+    committedReadingBuffer += currentCompositionKana;
+    currentCompositionKana = '';
+  }
+});
+
 itemNameInputEl.addEventListener('input', () => {
+  if (!itemNameInputEl.value.trim()) {
+    committedReadingBuffer = '';
+    currentCompositionKana = '';
+  }
   clearSheetFeedback();
   updateDuplicateHint();
   updateHistorySuggestions();
 });
 
-historySuggestionsEl.addEventListener('pointerdown', (e) => {
-  // 候補タップ時にキーボードが閉じないようにフォーカスを維持
-  if (e.target.closest('.suggestion-chip')) {
-    e.preventDefault();
-  }
-});
-
 historySuggestionsEl.addEventListener('click', (e) => {
   const chip = e.target.closest('.suggestion-chip');
   if (!chip) return;
-  itemNameInputEl.value = chip.dataset.value || '';
+  const chosen = chip.dataset.value || '';
+  // Android IME の未確定文字が残らないよう一度 blur してから値を確定させる
+  itemNameInputEl.blur();
+  itemNameInputEl.value = chosen;
+  committedReadingBuffer = '';
+  currentCompositionKana = '';
   hideHistorySuggestions();
   updateDuplicateHint();
-  itemNameInputEl.focus();
 });
 
 itemNameInputEl.addEventListener('focus', () => {
@@ -859,8 +1148,18 @@ itemNameInputEl.addEventListener('focus', () => {
   }, 80);
 });
 
+itemMemoInputEl.addEventListener('focus', () => {
+  setTimeout(() => {
+    syncSheetViewport();
+    itemMemoInputEl.scrollIntoView({ block: 'nearest' });
+  }, 80);
+});
+
 function resetAddFormFields() {
   itemNameInputEl.value = '';
+  itemMemoInputEl.value = '';
+  committedReadingBuffer = '';
+  currentCompositionKana = '';
   setChipValue('category', 'food');
   setChipValue('priority', 'urgent');
   setChipValue('addedBy', '');
@@ -891,7 +1190,10 @@ function openEditSheet(id) {
   sheetSubmitBtn.textContent = '保存';
   sheetContinueBtn.hidden = true;
   clearSheetFeedback();
+  committedReadingBuffer = '';
+  currentCompositionKana = '';
   itemNameInputEl.value = item.name;
+  itemMemoInputEl.value = item.memo;
 
   setChipValue('category', item.category);
   setChipValue('priority', item.priority);
@@ -919,12 +1221,14 @@ async function submitSheet({ keepOpen = false } = {}) {
     return;
   }
 
+  const memo = itemMemoInputEl.value.trim();
   const category = getChipValue('category') || 'food';
   const priority = getChipValue('priority') || 'urgent';
   const addedBy = getChipValue('addedBy') || '';
   const editingId = state.editingId;
+  const learnedReading = committedReadingBuffer || inferReading(name);
 
-  recordNameHistory(name);
+  recordNameHistory({ name, reading: learnedReading });
 
   if (keepOpen && !editingId) {
     resetAddFormFields();
@@ -938,6 +1242,7 @@ async function submitSheet({ keepOpen = false } = {}) {
     if (editingId) {
       await store.update(editingId, {
         name,
+        memo,
         category,
         priority,
         addedBy
@@ -945,6 +1250,7 @@ async function submitSheet({ keepOpen = false } = {}) {
     } else {
       await store.add({
         name,
+        memo,
         category,
         priority,
         addedBy,

@@ -119,16 +119,16 @@
         </button>
       </div>
 
-      <form id="item-form" class="sheet-form" novalidate>
+      <form id="item-form" class="sheet-form" autocomplete="off" novalidate>
         <div class="field">
-          <label for="item-name-input" class="field-label">買うもの</label>
+          <label for="item-input" class="field-label">買うもの</label>
           <input
-            type="text"
-            id="item-name-input"
-            name="shopping_item_name"
+            type="search"
+            id="item-input"
             class="text-input"
             placeholder="例：牛乳"
             maxlength="80"
+            inputmode="text"
             autocomplete="off"
             autocorrect="off"
             autocapitalize="off"
@@ -139,6 +139,23 @@
           <div id="history-suggestions" class="suggestion-list" hidden></div>
           <p id="duplicate-hint" class="duplicate-hint" hidden>※すでに未購入リストにあります</p>
           <p id="sheet-feedback" class="sheet-feedback" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="item-memo-input" class="field-label">メモ（任意）</label>
+          <input
+            type="search"
+            id="item-memo-input"
+            class="text-input text-input-compact"
+            placeholder="例：低脂肪じゃない方、2本など"
+            maxlength="120"
+            inputmode="text"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="done"
+          >
         </div>
 
         <div class="field">

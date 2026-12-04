@@ -270,10 +270,22 @@ button {
   background-color: var(--surface-subtle);
 }
 
-.item-category {
-  font-size: 11px;
-  line-height: 1.2;
+.item-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 5px;
+  font-size: 11.5px;
+  line-height: 1.3;
   color: var(--sub);
+}
+
+.item-category {
+  flex-shrink: 0;
+}
+
+.item-memo {
+  overflow-wrap: anywhere;
 }
 
 /* 右側: 重要度(上段) + 追加した人(下段) */
@@ -501,10 +513,24 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.text-input::-webkit-search-decoration,
+.text-input::-webkit-search-cancel-button,
+.text-input::-webkit-search-results-button,
+.text-input::-webkit-search-results-decoration {
+  display: none;
 }
 
 .text-input:focus {
   border-color: var(--text);
+}
+
+.text-input-compact {
+  height: 38px;
+  font-size: 15px;
 }
 
 .duplicate-hint,
